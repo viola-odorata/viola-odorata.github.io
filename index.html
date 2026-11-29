@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>商品编码匹配工具</title>
+
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: Arial, "Microsoft YaHei", sans-serif;
+        max-width: 760px;
+        margin: 50px auto;
+        padding: 20px;
+        background: #f5f6fa;
+        color: #333;
+      }
+
+      .container {
+        background: white;
+        padding: 30px;
+        border-radius: 12px;
+        box-shadow: 0 3px 15px rgba(0, 0, 0, 0.06);
+      }
+
+      h2 {
+        margin-top: 0;
+        text-align: center;
+      }
+
+      .upload-item {
+        margin: 25px 0;
+      }
+
+      .upload-item label {
+        display: block;
+        font-weight: bold;
+        margin-bottom: 10px;
+      }
+
+      input[type="file"] {
+        width: 100%;
+        padding: 12px;
+        border: 1px dashed #ccc;
+        border-radius: 8px;
+        background: #fafafa;
+      }
+
+      button {
+        width: 100%;
+        padding: 13px;
+        border: none;
+        border-radius: 8px;
+        background: #2563eb;
+        color: white;
+        font-size: 16px;
+        cursor: pointer;
+        margin-top: 15px;
+      }
+
+      button:hover {
+        background: #1d4ed8;
+      }
+
+      button:disabled {
+        background: #9ca3af;
+        cursor: not-allowed;
+      }
+
+      #status {
+        margin-top: 20px;
+        padding: 12px;
+        border-radius: 8px;
+        background: #f3f4f6;
+        white-space: pre-wrap;
+        line-height: 1.7;
+        font-size: 14px;
+        word-break: break-word;
+      }
+
+      #result {
+        display: none;
+        margin-top: 20px;
+        padding: 18px;
+        border-radius: 8px;
+        background: #f0fdf4;
+        line-height: 2;
+      }
+
+      .normal {
+        color: #16a34a;
+      }
+
+      .error {
+        color: #dc2626;
+      }
+
+      .download {
+        background: #16a34a;
+      }
+
+      .download:hover {
+        background: #15803d;
+      }
+
+      .hint {
+        color: #888;
+        font-size: 12px;
+        margin-top: 6px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="container">
+      <h2>商品编码匹配工具</h2>
+
+      <div class="upload-item">
+        <label>1. 上传标准商品编码 Excel</label>
+        <input type="file" id="standardFile" accept=".xlsx" />
+        <div class="hint">文件需要包含「商品编码」列</div>
+      </div>
+
+      <div class="upload-item">
+        <label>2. 上传店铺商品数据 Excel</label>
+        <input type="file" id="onlineFile" accept=".xlsx" />
+        <div class="hint">文件需要包含「线上商品编码」列</div>
+      </div>
+
+      <button id="run" disabled>正在初始化 Python 环境...</button>
+
+      <div id="status">正在加载 Python 环境，请稍候...</div>
+
+      <div id="result">
+        <h3>匹配结果</h3>
+
+        <div>
+          总数据量：
+          <strong id="total">0</strong>
+        </div>
+
+        <div>
+          正常数量：
+          <strong id="normal" class="normal">0</strong>
+        </div>
+
+        <div>
+          异常数量：
+          <strong id="error" class="error">0</strong>
+        </div>
+
+        <div>
+          正常率：
+          <strong id="normalRate">0%</strong>
+        </div>
+
+        <div>
+          异常率：
+          <strong id="errorRate">0%</strong>
+        </div>
+
+        <button id="download" class="download">下载匹配结果 Excel</button>
+      </div>
+    </div>
+
+    <script type="module">
+      // =====================================
+      // 1. 初始化 Pyodide
+      // =====================================
+
+      import { loadPyodide } from "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs";
+
+      const runButton = document.querySelector("#run");
+      const status = document.querySelector("#status");
+
+      const standardInput = document.querySelector("#standardFile");
+      const onlineInput = document.querySelector("#onlineFile");
+
+      let pyodide;
+      let outputBuffer = null;
+
+      function setStatus(message) {
+        status.textContent = message;
+      }
+
+      function updateButton() {
+        runButton.disabled = !(
+          pyodide &&
+          standardInput.files.length &&
+          onlineInput.files.length
+        );
+      }
+
+      async function initPyodide() {
+        try {
+          setStatus("正在加载 Python 运行环境...");
+
+          pyodide = await loadPyodide();
+
+          setStatus("正在加载 pandas...");
+
+          await pyodide.loadPackage("pandas");
+
+          setStatus("正在安装 openpyxl...");
+
+          await pyodide.loadPackage("micropip");
+
+          const micropip = pyodide.pyimport("micropip");
+
+          await micropip.install("openpyxl");
+
+          micropip.destroy();
+
+          setStatus("Python 环境初始化成功！\n请上传两个 Excel 文件。");
+
+          runButton.textContent = "运行商品编码匹配";
+
+          updateButton();
+        } catch (error) {
+          console.error(error);
+
+          setStatus("Python 环境初始化失败：\n" + error.message);
+
+          runButton.textContent = "初始化失败";
+        }
+      }
+
+      standardInput.addEventListener("change", updateButton);
+      onlineInput.addEventListener("change", updateButton);
+
+      // =====================================
+      // 2. Python 业务代码
+      // =====================================
+
+      const pythonCode = `
+import re
+import unicodedata
+from pathlib import Path
+
+import pandas as pd
+from openpyxl import load_workbook
+
+
+# =====================================
+# 1. 配置
+# =====================================
+
+STANDARD_FILE = "/商品编码.xlsx"
+ONLINE_FILE = "/店铺商品数据.xlsx"
+OUTPUT_FILE = "/商品编码匹配结果.xlsx"
+
+STANDARD_COL = "商品编码"
+ONLINE_COL = "线上商品编码"
+
+ID_COL = "商品ID"
+
+ERROR_COLS = [
+    ID_COL,
+    "店铺名称",
+    ONLINE_COL,
+    "平台店铺商品编码",
+    "异常原因",
+]
+
+
+# =====================================
+# 2. 数据清洗
+# =====================================
+
+def clean(value):
+
+    if pd.isna(value):
+        return ""
+
+    value = str(value)
+
+    # 还原 Excel 转义的加号
+    value = re.sub(r"_x002[Bb]_", "+", value)
+
+    # 统一全角字符
+    value = unicodedata.normalize("NFKC", value)
+
+    # 去除首尾空格
+    value = value.strip()
+
+    # 清除不可见字符
+    value = re.sub(
+        r"[\\u200b\\u200c\\u200d\\ufeff]",
+        "",
+        value
+    )
+
+    return value
+
+
+# =====================================
+# 3. 拆分组合商品
+# =====================================
+
+def split_products(value):
+
+    value = clean(value)
+
+    if not value:
+        return []
+
+    # 统一加号
+    value = value.replace("＋", "+")
+
+    codes = value.split("+")
+
+    return [
+        code.strip()
+        for code in codes
+        if code.strip()
+    ]
+
+
+# =====================================
+# 4. 去除数量后缀
+# =====================================
+
+def remove_quantity(code):
+
+    code = clean(code)
+
+    # 只去除末尾的 *数字
+    code = re.sub(
+        r"\\*\\s*\\d+\\s*$",
+        "",
+        code
+    )
+
+    return code.strip()
+
+
+# =====================================
+# 5. 商品编码匹配
+# =====================================
+
+def check_product(value, standard_codes):
+
+    value = clean(value)
+
+    if not value:
+        return "异常", "线上商品编码为空"
+
+    # 拆分组合商品
+    codes = split_products(value)
+
+    if not codes:
+        return "异常", "没有识别到有效商品编码"
+
+    missing = []
+
+    for original_code in codes:
+
+        # 去除数量标记
+        code = remove_quantity(original_code)
+
+        if not code:
+            missing.append(original_code)
+            continue
+
+        # 完整字符串匹配
+        if code not in standard_codes:
+            missing.append(code)
+
+    if missing:
+
+        return (
+            "异常",
+            f"未匹配商品编码：{'；'.join(missing)}"
+        )
+
+    return "正常", ""
+
+
+# =====================================
+# 6. 读取 Excel
+# =====================================
+
+def load_data():
+
+    standard_path = Path(STANDARD_FILE)
+    online_path = Path(ONLINE_FILE)
+
+    if not standard_path.exists():
+        raise FileNotFoundError(
+            f"找不到标准文件：{STANDARD_FILE}"
+        )
+
+    if not online_path.exists():
+        raise FileNotFoundError(
+            f"找不到店铺数据文件：{ONLINE_FILE}"
+        )
+
+    # 全部按字符串读取
+    standard_df = pd.read_excel(
+        standard_path,
+        dtype=str,
+        engine="openpyxl"
+    )
+
+    online_df = pd.read_excel(
+        online_path,
+        dtype=str,
+        engine="openpyxl"
+    )
+
+    # 检查列名
+    if STANDARD_COL not in standard_df.columns:
+        raise ValueError(
+            f"第一个 Excel 缺少列：{STANDARD_COL}"
+        )
+
+    if ONLINE_COL not in online_df.columns:
+        raise ValueError(
+            f"第二个 Excel 缺少列：{ONLINE_COL}"
+        )
+
+    # 清洗商品编码
+    standard_df[STANDARD_COL] = (
+        standard_df[STANDARD_COL].apply(clean)
+    )
+
+    online_df[ONLINE_COL] = (
+        online_df[ONLINE_COL].apply(clean)
+    )
+
+    # 商品 ID 按文本处理
+    if ID_COL and ID_COL in online_df.columns:
+
+        online_df[ID_COL] = (
+            online_df[ID_COL].apply(clean)
+        )
+
+    # 建立标准商品编码集合
+    standard_codes = {
+        code
+        for code in standard_df[STANDARD_COL]
+        if code
+    }
+
+    if not standard_codes:
+        raise ValueError(
+            "第一个 Excel 没有有效商品编码"
+        )
+
+    return standard_df, online_df, standard_codes
+
+
+# =====================================
+# 7. 分析数据
+# =====================================
+
+def analyze_data(online_df, standard_codes):
+
+    result_df = online_df.copy()
+
+    print("正在匹配商品编码...")
+
+    results = result_df[ONLINE_COL].apply(
+        lambda value: check_product(
+            value,
+            standard_codes
+        )
+    )
+
+    result_df["匹配结果"] = results.apply(
+        lambda result: result[0]
+    )
+
+    result_df["异常原因"] = results.apply(
+        lambda result: result[1]
+    )
+
+    # 异常数据
+    error_df = result_df[
+        result_df["匹配结果"] == "异常"
+    ].copy()
+
+    return result_df, error_df
+
+
+# =====================================
+# 8. 统计汇总
+# =====================================
+
+def generate_summary(result_df):
+
+    total = len(result_df)
+
+    normal = (
+        result_df["匹配结果"] == "正常"
+    ).sum()
+
+    error = (
+        result_df["匹配结果"] == "异常"
+    ).sum()
+
+    summary = pd.DataFrame([
+        ["总数据量", total],
+        ["正常数量", normal],
+        ["异常数量", error],
+        [
+            "正常率",
+            f"{normal / total * 100:.2f}%"
+            if total else "0%"
+        ],
+        [
+            "异常率",
+            f"{error / total * 100:.2f}%"
+            if total else "0%"
+        ]
+    ], columns=["统计项目", "统计结果"])
+
+    return summary
+
+
+# =====================================
+# 9. 导出 Excel
+# =====================================
+
+def export_data(result_df, error_df, summary):
+
+    # 筛选异常数据需要保留的列
+    if ERROR_COLS:
+
+        valid_error_cols = [
+            col
+            for col in ERROR_COLS
+            if col and col in error_df.columns
+        ]
+
+        error_export_df = error_df[
+            valid_error_cols
+        ].copy()
+
+    else:
+
+        error_export_df = error_df.copy()
+
+    with pd.ExcelWriter(
+        OUTPUT_FILE,
+        engine="openpyxl"
+    ) as writer:
+
+        summary.to_excel(
+            writer,
+            sheet_name="分析汇总",
+            index=False
+        )
+
+        error_export_df.to_excel(
+            writer,
+            sheet_name="异常数据",
+            index=False
+        )
+
+    # 重新打开文件设置格式
+    wb = load_workbook(OUTPUT_FILE)
+
+    for ws in wb.worksheets:
+
+        # 冻结首行
+        ws.freeze_panes = "A2"
+
+        # 自动筛选
+        ws.auto_filter.ref = ws.dimensions
+
+        # 设置列宽
+        for column in ws.columns:
+
+            max_length = 0
+
+            column_letter = (
+                column[0].column_letter
+            )
+
+            for cell in column:
+
+                if cell.value is not None:
+
+                    max_length = max(
+                        max_length,
+                        len(str(cell.value))
+                    )
+
+            ws.column_dimensions[
+                column_letter
+            ].width = min(max_length + 4, 60)
+
+        # 商品 ID 列设置为文本格式
+        if ID_COL:
+
+            headers = {
+                cell.value: cell.column
+                for cell in ws[1]
+            }
+
+            if ID_COL in headers:
+
+                id_column = headers[ID_COL]
+
+                for row in range(2, ws.max_row + 1):
+
+                    cell = ws.cell(
+                        row=row,
+                        column=id_column
+                    )
+
+                    cell.number_format = "@"
+
+    wb.save(OUTPUT_FILE)
+    wb.close()
+
+    print("Excel 导出成功！")
+
+
+# =====================================
+# 10. 主程序
+# =====================================
+
+def main():
+
+    print("=" * 45)
+    print("商品编码匹配分析程序")
+    print("=" * 45)
+
+    # 读取数据
+    print("正在读取 Excel...")
+
+    standard_df, online_df, standard_codes = load_data()
+
+    print(
+        f"标准商品编码数量：{len(standard_codes)}"
+    )
+
+    print(
+        f"待检查数据数量：{len(online_df)}"
+    )
+
+    # 分析数据
+    print("正在分析商品编码...")
+
+    result_df, error_df = analyze_data(
+        online_df,
+        standard_codes
+    )
+
+    # 统计
+    print("正在生成统计结果...")
+
+    summary = generate_summary(result_df)
+
+    normal_count = (
+        result_df["匹配结果"] == "正常"
+    ).sum()
+
+    error_count = len(error_df)
+    total_count = len(result_df)
+
+    normal_rate = (
+        normal_count / total_count * 100
+        if total_count else 0
+    )
+
+    error_rate = (
+        error_count / total_count * 100
+        if total_count else 0
+    )
+
+    print("========== 分析结果 ==========")
+    print(f"总数据量：{total_count}")
+    print(f"正常数量：{normal_count}")
+    print(f"异常数量：{error_count}")
+
+    # 导出
+    print("正在导出 Excel...")
+
+    export_data(
+        result_df,
+        error_df,
+        summary
+    )
+
+    print("程序执行结束！")
+
+    return {
+        "total": int(total_count),
+        "normal": int(normal_count),
+        "error": int(error_count),
+        "normal_rate": f"{normal_rate:.2f}%",
+        "error_rate": f"{error_rate:.2f}%"
+    }
+
+
+# 执行程序
+result = main()
+`;
+
+      // =====================================
+      // 3. 运行 Python
+      // =====================================
+
+      runButton.addEventListener("click", async () => {
+        const standardFile = standardInput.files[0];
+        const onlineFile = onlineInput.files[0];
+
+        if (!standardFile || !onlineFile) {
+          alert("请上传两个 Excel 文件");
+          return;
+        }
+
+        if (
+          !standardFile.name.toLowerCase().endsWith(".xlsx") ||
+          !onlineFile.name.toLowerCase().endsWith(".xlsx")
+        ) {
+          alert("目前只支持 .xlsx 格式");
+          return;
+        }
+
+        runButton.disabled = true;
+        runButton.textContent = "正在处理...";
+
+        document.querySelector("#result").style.display = "none";
+
+        outputBuffer = null;
+
+        try {
+          setStatus("正在读取两个 Excel 文件...");
+
+          // 读取文件
+          const standardBuffer = await standardFile.arrayBuffer();
+          const onlineBuffer = await onlineFile.arrayBuffer();
+
+          // 写入 Pyodide 虚拟文件系统
+          pyodide.FS.writeFile(
+            "/商品编码.xlsx",
+            new Uint8Array(standardBuffer),
+          );
+
+          pyodide.FS.writeFile(
+            "/店铺商品数据.xlsx",
+            new Uint8Array(onlineBuffer),
+          );
+
+          setStatus("正在执行 Python 商品编码匹配程序...");
+
+          // 执行 Python
+          await pyodide.runPythonAsync(pythonCode);
+
+          // 获取 Python 运行结果
+          const resultProxy = pyodide.globals.get("result");
+
+          let result;
+
+          try {
+            result = resultProxy.toJs();
+          } finally {
+            resultProxy.destroy();
+          }
+
+          // 读取生成的 Excel
+          setStatus("正在生成下载文件...");
+
+          const output = pyodide.FS.readFile("/商品编码匹配结果.xlsx");
+
+          outputBuffer = output.slice().buffer;
+
+          // 兼容 JavaScript Object 和 Map
+          const getValue = (key) => {
+            return result instanceof Map ? result.get(key) : result[key];
+          };
+
+          // 显示统计结果
+          document.querySelector("#total").textContent = getValue("total");
+
+          document.querySelector("#normal").textContent = getValue("normal");
+
+          document.querySelector("#error").textContent = getValue("error");
+
+          document.querySelector("#normalRate").textContent =
+            getValue("normal_rate");
+
+          document.querySelector("#errorRate").textContent =
+            getValue("error_rate");
+
+          document.querySelector("#result").style.display = "block";
+
+          setStatus("处理成功！\n" + "Excel 已生成，可以点击下方按钮下载。");
+
+          // 自动下载
+          downloadExcel();
+        } catch (error) {
+          console.error(error);
+
+          setStatus("处理失败！\n\n" + (error.message || String(error)));
+
+          alert("处理失败：\n" + (error.message || String(error)));
+        } finally {
+          updateButton();
+
+          runButton.textContent = "重新运行";
+        }
+      });
+
+      // =====================================
+      // 4. 下载 Excel
+      // =====================================
+
+      function downloadExcel() {
+        if (!outputBuffer) {
+          alert("没有可下载的 Excel 文件");
+          return;
+        }
+
+        const blob = new Blob([outputBuffer], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        });
+
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement("a");
+
+        a.href = url;
+        a.download = "商品编码匹配结果.xlsx";
+
+        document.body.appendChild(a);
+
+        a.click();
+
+        a.remove();
+
+        setTimeout(() => {
+          URL.revokeObjectURL(url);
+        }, 1000);
+      }
+
+      document
+        .querySelector("#download")
+        .addEventListener("click", downloadExcel);
+
+      // =====================================
+      // 5. 启动
+      // =====================================
+
+      initPyodide();
+    </script>
+  </body>
+</html>
