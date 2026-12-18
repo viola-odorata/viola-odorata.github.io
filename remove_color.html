@@ -1338,7 +1338,7 @@
             toast("打包失败，改用逐张下载");
             for (const it of state.items) {
               if (!it.url) continue;
-              triggerDownload(it.url, safeName(it.name) + "-去色" + extOf());
+              triggerDownload(it.url, safeName(it.name) + "" + extOf());
               await new Promise((r) => setTimeout(r, 260));
             }
           } finally {
