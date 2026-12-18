@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>图片像素批量修改工具</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 40px 20px;
+        font-family: Arial, "Microsoft YaHei", sans-serif;
+        background: #f5f6fa;
+        color: #252525;
+      }
+
+      .container {
+        max-width: 1000px;
+        margin: auto;
+      }
+
+      h2 {
+        margin-bottom: 8px;
+      }
+
+      .description {
+        color: #888;
+        font-size: 14px;
+        margin-bottom: 25px;
+      }
+
+      .panel {
+        background: white;
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+      }
+
+      .upload {
+        /* border: 2px dashed #cbd0dc; */
+        border-radius: 10px;
+        padding: 40px 20px;
+        text-align: center;
+        cursor: pointer;
+        transition: 0.2s;
+      }
+
+      .upload p {
+        color: #888;
+        font-size: 14px;
+      }
+
+      .settings {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        flex-wrap: wrap;
+        margin-top: 22px;
+      }
+
+      .settings input {
+        width: 150px;
+        padding: 11px;
+        border: 1px solid #ddd;
+        border-radius: 7px;
+        font-size: 16px;
+        outline: none;
+      }
+
+      button {
+        border: none;
+        border-radius: 7px;
+        padding: 11px 20px;
+        cursor: pointer;
+        font-size: 14px;
+      }
+
+      .primary {
+        background: #4777ed;
+        color: white;
+      }
+
+      .secondary {
+        background: #eef1f7;
+        color: #333;
+      }
+
+      button:hover {
+        opacity: 0.85;
+      }
+
+      .list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        gap: 16px;
+      }
+
+      .item {
+        background: white;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid #eee;
+      }
+
+      .preview {
+        height: 180px;
+        background: #f1f2f5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 10px;
+      }
+
+      .preview img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+      }
+
+      .info {
+        padding: 14px;
+      }
+
+      .filename {
+        font-size: 13px;
+        font-weight: bold;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .size {
+        color: #888;
+        font-size: 12px;
+        margin: 10px 0;
+        line-height: 1.8;
+      }
+
+      .item button {
+        width: 100%;
+        padding: 9px;
+      }
+
+      .empty {
+        color: #999;
+        text-align: center;
+        padding: 30px;
+      }
+
+      @media (max-width: 600px) {
+        body {
+          padding: 20px 12px;
+        }
+
+        .settings {
+          align-items: stretch;
+        }
+
+        .settings input {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h2>图片像素修改工具</h2>
+      <div class="description">输入目标宽度，自动等比例调整图片尺寸。</div>
+
+      <div class="panel">
+        <label class="upload" id="uploadArea">
+          <div style="font-size: 36px">📁</div>
+          <p>支持 JPG、PNG、WEBP 等格式，可批量上传</p>
+          <input type="file" id="fileInput" accept="image/*" multiple hidden />
+        </label>
+
+        <div class="settings">
+          <span>目标宽度（像素）：</span>
+          <input
+            type="number"
+            id="targetWidth"
+            value="302"
+            min="1"
+            max="10000"
+          />
+          <button class="primary" id="convertBtn">开始修改</button>
+          <button class="secondary" id="downloadAllBtn">全部下载</button>
+          <button class="secondary" id="clearBtn">清空</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div style="display: flex; justify-content: space-between">
+          <strong>图片列表</strong>
+          <span id="count" style="color: #888; font-size: 13px">
+            0 张图片
+          </span>
+        </div>
+
+        <div id="list" class="list" style="margin-top: 20px">
+          <div class="empty">请先上传图片</div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const fileInput = document.getElementById("fileInput");
+      const uploadArea = document.getElementById("uploadArea");
+      const targetWidth = document.getElementById("targetWidth");
+      const list = document.getElementById("list");
+      const count = document.getElementById("count");
+
+      let images = [];
+
+      // 上传图片
+      uploadArea.addEventListener("click", () => {
+        fileInput.click();
+      });
+
+      fileInput.addEventListener("change", (event) => {
+        addFiles(event.target.files);
+        fileInput.value = "";
+      });
+
+      // 拖拽上传
+      uploadArea.addEventListener("dragover", (event) => {
+        event.preventDefault();
+        uploadArea.style.borderColor = "#4777ed";
+      });
+
+      uploadArea.addEventListener("dragleave", () => {
+        uploadArea.style.borderColor = "#cbd0dc";
+      });
+
+      uploadArea.addEventListener("drop", (event) => {
+        event.preventDefault();
+        uploadArea.style.borderColor = "#cbd0dc";
+        addFiles(event.dataTransfer.files);
+      });
+
+      function addFiles(files) {
+        Array.from(files).forEach((file) => {
+          if (!file.type.startsWith("image/")) return;
+
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+
+          img.onload = () => {
+            images.push({
+              file,
+              img,
+              url,
+              originalWidth: img.naturalWidth,
+              originalHeight: img.naturalHeight,
+              blob: null,
+              outputWidth: 0,
+              outputHeight: 0,
+            });
+
+            render();
+          };
+
+          img.onerror = () => URL.revokeObjectURL(url);
+          img.src = url;
+        });
+      }
+
+      // 等比例计算并修改图片
+      async function convert() {
+        const width = Number(targetWidth.value);
+
+        if (!Number.isInteger(width) || width <= 0 || width > 10000) {
+          alert("请输入 1-10000 之间的整数");
+          return;
+        }
+
+        if (!images.length) {
+          alert("请先上传图片");
+          return;
+        }
+
+        for (const item of images) {
+          const height = Math.max(
+            1,
+            Math.round((item.originalHeight * width) / item.originalWidth),
+          );
+
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+
+          const ctx = canvas.getContext("2d");
+
+          ctx.drawImage(item.img, 0, 0, width, height);
+
+          const type =
+            item.file.type === "image/png"
+              ? "image/png"
+              : item.file.type === "image/webp"
+                ? "image/webp"
+                : "image/jpeg";
+
+          item.blob = await new Promise((resolve) => {
+            canvas.toBlob(resolve, type, 0.95);
+          });
+
+          item.outputWidth = width;
+          item.outputHeight = height;
+        }
+
+        render();
+      }
+
+      // 渲染图片列表
+      function render() {
+        count.textContent = `${images.length} 张图片`;
+
+        if (!images.length) {
+          list.innerHTML = '<div class="empty">请先上传图片</div>';
+          return;
+        }
+
+        list.innerHTML = "";
+
+        images.forEach((item, index) => {
+          const card = document.createElement("div");
+          card.className = "item";
+
+          const previewUrl = item.blob
+            ? URL.createObjectURL(item.blob)
+            : item.url;
+
+          const img = document.createElement("img");
+          img.src = previewUrl;
+
+          const preview = document.createElement("div");
+          preview.className = "preview";
+          preview.appendChild(img);
+
+          const info = document.createElement("div");
+          info.className = "info";
+
+          const filename = document.createElement("div");
+          filename.className = "filename";
+          filename.textContent = item.file.name;
+
+          const size = document.createElement("div");
+          size.className = "size";
+
+          size.textContent =
+            `原始：${item.originalWidth} × ${item.originalHeight}` +
+            (item.blob
+              ? `\n修改后：${item.outputWidth} × ${item.outputHeight}`
+              : "\n等待处理");
+
+          const button = document.createElement("button");
+          button.className = "primary";
+          button.textContent = item.blob ? "下载图片" : "尚未处理";
+          button.disabled = !item.blob;
+
+          button.addEventListener("click", () => {
+            download(item);
+          });
+
+          info.append(filename, size, button);
+          card.append(preview, info);
+          list.appendChild(card);
+        });
+      }
+
+      // 下载单张图片
+      function download(item) {
+        if (!item.blob) return;
+
+        const ext =
+          item.blob.type === "image/png"
+            ? ".png"
+            : item.blob.type === "image/webp"
+              ? ".webp"
+              : ".jpg";
+
+        const name = item.file.name.replace(/\.[^.]+$/, "");
+
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(item.blob);
+
+        link.href = url;
+        link.download = `${name}_${item.outputWidth}x${item.outputHeight}${ext}`;
+        link.click();
+
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      // 全部下载
+      document
+        .getElementById("downloadAllBtn")
+        .addEventListener("click", () => {
+          const converted = images.filter((item) => item.blob);
+
+          if (!converted.length) {
+            alert("请先修改图片");
+            return;
+          }
+
+          converted.forEach((item, index) => {
+            setTimeout(() => download(item), index * 300);
+          });
+        });
+
+      document.getElementById("convertBtn").addEventListener("click", convert);
+
+      // 清空图片
+      document.getElementById("clearBtn").addEventListener("click", () => {
+        images.forEach((item) => URL.revokeObjectURL(item.url));
+        images = [];
+        render();
+      });
+    </script>
+  </body>
+</html>

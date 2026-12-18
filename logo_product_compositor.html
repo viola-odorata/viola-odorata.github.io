@@ -13,7 +13,9 @@ h1{font-size:24px;margin:0 0 6px}.sub{color:#777;margin:0 0 20px;font-size:14px}
 h2{font-size:16px;margin:0 0 12px;display:flex;align-items:center;justify-content:space-between}
 .field{margin:12px 0}.field label{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:6px;color:#444}
 input[type=file]{width:100%;font-size:13px}input[type=range]{width:100%;accent-color:#242424}
-select,input[type=number]{width:100%;padding:8px 9px;border:1px solid #ddd;border-radius:8px;background:white;font-size:13px}
+select,input[type=number],input[type=text]{width:100%;padding:8px 9px;border:1px solid #ddd;border-radius:8px;background:white;font-size:13px}
+input[type=color]{width:42px;height:34px;padding:2px;border:1px solid #ddd;border-radius:7px;background:white;cursor:pointer;flex-shrink:0}
+.color-row{display:flex;gap:8px;align-items:center}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hint{font-size:12px;color:#888;line-height:1.55}
 button{border:0;border-radius:9px;padding:10px 14px;background:#242424;color:white;cursor:pointer;font-size:13px;transition:opacity .15s}
 button:hover:not(:disabled){opacity:.88}
@@ -45,25 +47,44 @@ canvas.dragging{cursor:grabbing}
 .icon-btn{background:transparent;color:#666;padding:3px 6px;border-radius:5px;font-size:12px}
 .icon-btn:hover{background:#e5e5e5;color:#111}
 .badge{font-size:11px;background:#242424;color:white;padding:2px 8px;border-radius:99px;font-weight:normal}
+.switch-label{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;cursor:pointer}
+.export-name-preview{font-size:12px;color:#333;background:#f3f4f6;padding:6px 9px;border-radius:6px;margin-top:6px;word-break:break-all}
+.ruler-box{padding:10px;background:#fffbeb;border:1px solid #fde68a;border-radius:9px}
+.ruler-ratio{font-size:12px;color:#92400e;margin-top:6px;font-weight:500}
 @media(max-width:880px){body{padding:14px}.layout{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <main>
 <h1>商品 Logo 批量合成工具</h1>
-<p class="sub">上传多张 Logo（支持直接上传 ZIP）和一张商品图，可在商品图上设置多个 Logo 放置点位（各自独立大小与位置），批量合成导出 ZIP。</p>
+<p class="sub">上传多张 Logo（支持直接上传 ZIP）和一张商品图，去除指定背景色并保留原始透明画布尺寸，支持同图多点位批量合成、自定义文件名与可旋转比例参考尺。</p>
 
 <div class="layout">
 <section class="panel">
-<h2>1. 上传图片</h2>
+<h2>1. 上传与去色设置</h2>
 <div class="field">
   <label>Logo 图片或 ZIP 压缩包（可多选，点击标签切换预览）</label>
   <input id="logos" type="file" accept="image/*,.zip,application/zip,application/x-zip-compressed" multiple>
   <div id="logoList" class="logo-list"></div>
 </div>
 <div class="field"><label>商品图片（单张）</label><input id="product" type="file" accept="image/*"></div>
-<div class="field"><label>白色提取阈值（全局） <span id="thresholdVal">190</span></label><input id="threshold" type="range" min="80" max="250" value="190"></div>
-<p class="hint">支持 PNG、JPG、WebP 或 .zip 压缩包。像素亮度高于阈值且接近中性白色时保留，其余变透明。</p>
+
+<div class="field" style="padding:10px;background:#f8f9fb;border-radius:9px;border:1px solid #eceef2">
+  <label style="margin-bottom:8px">
+    <span class="switch-label"><input type="checkbox" id="enableRemoveColor" checked> 去除指定颜色像素（保留原图尺寸）</span>
+  </label>
+  <div class="color-row">
+    <input type="color" id="removeColor" value="#241e1b" title="选择要去除的背景颜色">
+    <input type="text" id="removeColorHex" value="#241e1b" maxlength="7" placeholder="#241e1b" style="width:94px">
+    <button type="button" class="secondary small" id="presetBlackBtn" title="设为纯黑">纯黑</button>
+    <button type="button" class="secondary small" id="presetWhiteBtn" title="设为纯白">纯白</button>
+  </div>
+  <div class="field" style="margin:10px 0 4px">
+    <label>颜色容差 <span id="toleranceVal">45</span></label>
+    <input id="tolerance" type="range" min="0" max="150" value="45">
+  </div>
+  <div class="hint">会移除与选定颜色接近的像素（变为透明），<b>不裁剪透明外围</b>，完整保留 Logo 原始尺寸（如 314×314）。</div>
+</div>
 
 <hr style="border:0;border-top:1px solid #eee;margin:16px 0">
 
@@ -91,13 +112,47 @@ canvas.dragging{cursor:grabbing}
   </div>
 
   <div class="grid2">
-  <div class="field"><label>最大宽度 (px)</label><input id="maxWidth" type="number" min="1" max="5000" value="50"></div>
-  <div class="field"><label>最大高度 (px)</label><input id="maxHeight" type="number" min="1" max="5000" value="50"></div>
+  <div class="field"><label>最大宽度 (屏幕 px)</label><input id="maxWidth" type="number" min="1" max="5000" value="500"></div>
+  <div class="field"><label>最大高度 (屏幕 px)</label><input id="maxHeight" type="number" min="1" max="5000" value="500"></div>
   </div>
-  <div class="hint">按原始宽高比等比缩放至该尺寸框内（小于限制会自动等比放大，不拉伸变形）。</div>
+  <div class="hint">按<b>屏幕显示像素</b>换算为原图真实像素并等比缩放（例如 314×314 不拉伸变形）。导出前请勿缩放浏览器窗口，以保持比例一致。</div>
 
   <div class="field"><label>旋转角度 <span id="rotateVal">0°</span></label><input id="rotate" type="range" min="-180" max="180" value="0"></div>
   <div class="field"><label>透明度 <span id="opacityVal">100%</span></label><input id="opacity" type="range" min="10" max="100" value="100"></div>
+</div>
+
+<hr style="border:0;border-top:1px solid #eee;margin:16px 0">
+
+<h2>
+  <span>3. 比例参考尺（仅预览，不导出）</span>
+  <button type="button" id="resetRulerBtn" class="secondary small">居中复位</button>
+</h2>
+<div class="ruler-box">
+  <div class="field" style="margin:0 0 8px">
+    <label style="margin:0">
+      <span class="switch-label"><input type="checkbox" id="enableRuler" checked> 在预览画布上显示尺子</span>
+    </label>
+  </div>
+  <div class="grid2">
+    <div class="field" style="margin:4px 0"><label>尺寸 (cm)</label><input id="rulerCm" type="number" min="0.1" max="500" step="0.5" value="5"></div>
+    <div class="field" style="margin:4px 0"><label>对应屏幕像素 (px)</label><input id="rulerPx" type="number" min="10" max="10000" step="10" value="500"></div>
+  </div>
+  <div class="field" style="margin:8px 0 4px">
+    <label>尺子旋转角度（绕中心） <span id="rulerRotateVal">0°</span></label>
+    <input id="rulerRotate" type="range" min="-180" max="180" value="0">
+  </div>
+  <div class="ruler-ratio" id="rulerRatioText">当前换算：1 cm = 100.0 px（屏幕总长 500 px）</div>
+  <div class="hint" style="margin-top:4px">已按画布当前显示缩放比例校准：尺子在<b>屏幕上显示的长度</b>严格等于输入的像素值。可直接按住尺子拖拽移动；批量导出 ZIP 时自动隐藏。</div>
+</div>
+
+<hr style="border:0;border-top:1px solid #eee;margin:16px 0">
+
+<h2>4. 导出文件名设置</h2>
+<div class="field">
+  <label>文件名模板（不含 .png 后缀）</label>
+  <input id="filenameTemplate" type="text" value="{name}_合成" placeholder="例如：{name}_xxx">
+  <div class="hint" style="margin-top:4px">可用变量：<b>{name}</b> 原文件名、<b>{index}</b> 序号（01, 02...）。例如输入 <code>{name}_xxx</code> 会把 <code>宝马.png</code> 导出为 <code>宝马_xxx.png</code>。</div>
+  <div class="export-name-preview" id="exportNamePreview">导出预览：宝马_合成.png</div>
 </div>
 
 <div class="actions">
@@ -110,10 +165,10 @@ canvas.dragging{cursor:grabbing}
 <section class="panel">
 <h2>
   <span>合成预览</span>
-  <span class="hint" style="font-weight:normal">提示：在画布上可直接按住拖动任意点位的 Logo</span>
+  <span class="hint" style="font-weight:normal">提示：在画布上可直接按住拖动 Logo 或尺子</span>
 </h2>
 <div class="preview-wrap"><canvas id="canvas" width="900" height="700"></canvas></div>
-<p class="hint">预览中显示当前选中的 Logo 在所有已启用点位上的合成效果（蓝色虚线框为当前编辑点位）。批量导出时，每张 Logo 都会按此多点位模板分别生成一张合成图并打包为 ZIP。</p>
+<p class="hint">预览中显示当前选中的 Logo 在所有已启用点位上的合成效果（蓝色虚线框为当前编辑点位，黄色为可旋转比例参考尺，导出 ZIP 时不包含参考尺与虚线框）。</p>
 </section>
 </div>
 </main>
@@ -122,16 +177,27 @@ canvas.dragging{cursor:grabbing}
 <script>
 const $=id=>document.getElementById(id);
 const canvas=$('canvas'),ctx=canvas.getContext('2d');
-let logoImages=[]; // [{ name, img, cachedCut, cachedThreshold }]
+let logoImages=[]; // [{ name, img, cachedCut, cachedKey }]
 let previewLogoIndex=0;
 let productImage=null;
 let nextSlotId=1;
 
-// 放置点位数组：同一张商品图上的多个放置位置，每个点位独立维护坐标、尺寸、旋转、透明度
+// 放置点位数组：默认最大宽高 500（屏幕 px）
 let slots=[
- {id:nextSlotId++,enabled:true,x:50,y:50,position:'center',maxWidth:50,maxHeight:50,rotate:0,opacity:100}
+ {id:nextSlotId++,enabled:true,x:50,y:50,position:'center',maxWidth:500,maxHeight:500,rotate:0,opacity:100}
 ];
 let activeSlotIndex=0;
+
+// 参考尺状态（百分比中心坐标，绕中心旋转，px 为屏幕实际显示像素）
+let ruler={
+ enabled:true,
+ cm:5,
+ px:500,
+ x:50, // %
+ y:50, // %
+ rotate:0,
+ thickness:44
+};
 
 const IMG_EXT_RE=/\.(png|jpe?g|webp|gif|bmp)$/i;
 
@@ -145,6 +211,71 @@ function loadImageFromBlob(blob){
 }
 
 function setStatus(s){$('status').textContent=s}
+
+function hexToRgb(hex){
+ const clean=hex.replace('#','').trim();
+ if(!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+ return {
+  r:parseInt(clean.slice(0,2),16),
+  g:parseInt(clean.slice(2,4),16),
+  b:parseInt(clean.slice(4,6),16)
+ };
+}
+
+// 获取主预览画布的「原图像素 / 屏幕显示像素」倍率
+function getCanvasDisplayScale(){
+ const rect=canvas.getBoundingClientRect();
+ return (rect.width && canvas.width) ? (canvas.width / rect.width) : 1;
+}
+
+// 生成最终导出文件名
+function buildExportFileName(originalName, index){
+ const base=originalName.replace(/\.[^.]+$/,'');
+ const idxStr=String(index+1).padStart(2,'0');
+ let tpl=$('filenameTemplate').value.trim();
+ if(!tpl) tpl='{name}';
+ const formatted=tpl
+  .replaceAll('{name}', base)
+  .replaceAll('{index}', idxStr)
+  .replace(/[\\/:*?"<>|]/g,'_');
+ return `${formatted}.png`;
+}
+
+function updateExportNamePreview(){
+ const sampleLogo=logoImages[previewLogoIndex] || logoImages[0];
+ const sampleName=sampleLogo ? sampleLogo.name : '宝马.png';
+ const sampleIdx=sampleLogo ? previewLogoIndex : 0;
+ $('exportNamePreview').textContent=`导出预览：${buildExportFileName(sampleName, sampleIdx)}`;
+}
+
+$('filenameTemplate').addEventListener('input', updateExportNamePreview);
+
+// 更新尺子比例显示
+function updateRulerRatioText(){
+ const cm=Math.max(0.1, +$('rulerCm').value || 5);
+ const px=Math.max(10, +$('rulerPx').value || 500);
+ ruler.cm=cm;
+ ruler.px=px;
+ const pxPerCm=px/cm;
+ $('rulerRatioText').textContent=`当前换算：1 cm = ${pxPerCm.toFixed(1)} px（屏幕总长 ${px} px）`;
+}
+
+$('enableRuler').addEventListener('change',()=>{ruler.enabled=$('enableRuler').checked;refresh()});
+$('rulerCm').addEventListener('input',()=>{updateRulerRatioText();refresh()});
+$('rulerPx').addEventListener('input',()=>{updateRulerRatioText();refresh()});
+$('rulerRotate').addEventListener('input',()=>{
+ ruler.rotate=+$('rulerRotate').value;
+ $('rulerRotateVal').textContent=ruler.rotate+'°';
+ refresh();
+});
+$('resetRulerBtn').addEventListener('click',()=>{
+ ruler.x=50;
+ ruler.y=50;
+ ruler.rotate=0;
+ $('rulerRotate').value=0;
+ $('rulerRotateVal').textContent='0°';
+ refresh();
+});
 
 async function extractImagesFromUpload(files){
  const items=[];
@@ -164,7 +295,7 @@ async function extractImagesFromUpload(files){
       const blob=await entry.async('blob');
       const img=await loadImageFromBlob(blob);
       const baseName=entry.name.split('/').pop();
-      items.push({name:baseName,img,cachedCut:null,cachedThreshold:null});
+      items.push({name:baseName,img,cachedCut:null,cachedKey:null});
      }catch{}
     }
    }catch{
@@ -173,18 +304,18 @@ async function extractImagesFromUpload(files){
   }else if(f.type.startsWith('image/') || IMG_EXT_RE.test(f.name)){
    try{
     const img=await loadImageFromBlob(f);
-    items.push({name:f.name,img,cachedCut:null,cachedThreshold:null});
+    items.push({name:f.name,img,cachedCut:null,cachedKey:null});
    }catch{}
   }
  }
  return items;
 }
 
-// 渲染 Logo 标签列表（点击可切换预览不同的 Logo）
 function renderLogoChips(){
  $('logoList').innerHTML=logoImages.map((x,idx)=>`
-  <span class="logo-chip ${idx===previewLogoIndex?'active':''}" data-logo-idx="${idx}" title="${x.name.replaceAll('"','&quot;')}">${x.name}</span>
+  <span class="logo-chip ${idx===previewLogoIndex?'active':''}" data-logo-idx="${idx}" title="${x.name.replaceAll('"','&quot;')} (${x.img.naturalWidth}×${x.img.naturalHeight}px)">${x.name}</span>
  `).join('');
+ updateExportNamePreview();
 }
 
 $('logoList').addEventListener('click',e=>{
@@ -217,24 +348,56 @@ $('product').addEventListener('change',async e=>{
  }
 });
 
+// 去色控件联动
+$('enableRemoveColor').addEventListener('change',refresh);
+$('removeColor').addEventListener('input',()=>{
+ $('removeColorHex').value=$('removeColor').value;
+ refresh();
+});
+$('removeColorHex').addEventListener('input',()=>{
+ const val=$('removeColorHex').value.trim();
+ if(/^#[0-9a-fA-F]{6}$/.test(val)){
+  $('removeColor').value=val;
+  refresh();
+ }
+});
+$('presetBlackBtn').addEventListener('click',()=>{
+ $('removeColor').value='#000000';
+ $('removeColorHex').value='#000000';
+ refresh();
+});
+$('presetWhiteBtn').addEventListener('click',()=>{
+ $('removeColor').value='#ffffff';
+ $('removeColorHex').value='#ffffff';
+ refresh();
+});
+$('tolerance').addEventListener('input',()=>{
+ $('toleranceVal').textContent=$('tolerance').value;
+ refresh();
+});
+
 // 渲染点位列表与同步表单
 function renderSlotList(){
  if(activeSlotIndex>=slots.length) activeSlotIndex=slots.length-1;
  if(activeSlotIndex<0) activeSlotIndex=0;
 
- $('slotList').innerHTML=slots.map((s,idx)=>`
+ const displayScale=getCanvasDisplayScale();
+ $('slotList').innerHTML=slots.map((s,idx)=>{
+  const realW=Math.round(s.maxWidth*displayScale);
+  const realH=Math.round(s.maxHeight*displayScale);
+  return `
   <div class="slot-item ${idx===activeSlotIndex?'active':''} ${s.enabled?'':'disabled-item'}" data-slot-idx="${idx}">
    <div class="slot-info">
     <input type="checkbox" ${s.enabled?'checked':''} data-action="toggle" data-slot-idx="${idx}" title="启用/禁用此点位">
     <span class="slot-title">点位 ${idx+1}</span>
-    <span class="slot-meta">(${s.x}%, ${s.y}%) · ${s.maxWidth}×${s.maxHeight}px</span>
+    <span class="slot-meta">(${s.x}%, ${s.y}%) · 屏 ${s.maxWidth}×${s.maxHeight}px (原图 ${realW}×${realH}px)</span>
    </div>
    <div class="slot-btns">
     <button type="button" class="icon-btn" data-action="duplicate" data-slot-idx="${idx}" title="复制此点位">复制</button>
     ${slots.length>1?`<button type="button" class="icon-btn" data-action="remove" data-slot-idx="${idx}" title="删除此点位">✕</button>`:''}
    </div>
-  </div>
- `).join('');
+  </div>`;
+ }).join('');
 
  syncControlsFromActiveSlot();
 }
@@ -254,7 +417,6 @@ function syncControlsFromActiveSlot(){
  $('opacityVal').textContent=s.opacity+'%';
 }
 
-// 添加新点位（自动错开初始坐标，便于辨识）
 $('addSlotBtn').addEventListener('click',()=>{
  const presets=[
   [50,50,'center'],[20,20,'top-left'],[80,20,'top-right'],
@@ -262,7 +424,7 @@ $('addSlotBtn').addEventListener('click',()=>{
   [50,80,'bottom-center'],[20,50,'middle-left'],[80,50,'middle-right']
  ];
  const p=presets[slots.length % presets.length];
- const base=slots[activeSlotIndex] || {maxWidth:50,maxHeight:50,rotate:0,opacity:100};
+ const base=slots[activeSlotIndex] || {maxWidth:500,maxHeight:500,rotate:0,opacity:100};
  slots.push({
   id:nextSlotId++,
   enabled:true,
@@ -279,7 +441,6 @@ $('addSlotBtn').addEventListener('click',()=>{
  refresh();
 });
 
-// 点位列表交互
 $('slotList').addEventListener('click',e=>{
  const actionEl=e.target.closest('[data-action]');
  if(actionEl){
@@ -316,7 +477,6 @@ $('slotList').addEventListener('click',e=>{
  }
 });
 
-// 控件修改同步到当前点位
 function updateActiveSlot(updater){
  const s=slots[activeSlotIndex];
  if(!s)return;
@@ -325,11 +485,10 @@ function updateActiveSlot(updater){
  refresh();
 }
 
-$('threshold').addEventListener('input',()=>{$('thresholdVal').textContent=$('threshold').value;refresh()});
 $('x').addEventListener('input',()=>updateActiveSlot(s=>{s.x=+$('x').value;s.position='custom'}));
 $('y').addEventListener('input',()=>updateActiveSlot(s=>{s.y=+$('y').value;s.position='custom'}));
-$('maxWidth').addEventListener('input',()=>updateActiveSlot(s=>{s.maxWidth=Math.max(1,+$('maxWidth').value||50)}));
-$('maxHeight').addEventListener('input',()=>updateActiveSlot(s=>{s.maxHeight=Math.max(1,+$('maxHeight').value||50)}));
+$('maxWidth').addEventListener('input',()=>updateActiveSlot(s=>{s.maxWidth=Math.max(1,+$('maxWidth').value||500)}));
+$('maxHeight').addEventListener('input',()=>updateActiveSlot(s=>{s.maxHeight=Math.max(1,+$('maxHeight').value||500)}));
 $('rotate').addEventListener('input',()=>updateActiveSlot(s=>{s.rotate=+$('rotate').value;$('rotateVal').textContent=s.rotate+'°'}));
 $('opacity').addEventListener('input',()=>updateActiveSlot(s=>{s.opacity=+$('opacity').value;$('opacityVal').textContent=s.opacity+'%'}));
 $('position').addEventListener('change',()=>updateActiveSlot(s=>{
@@ -341,101 +500,199 @@ $('position').addEventListener('change',()=>updateActiveSlot(s=>{
 
 $('previewBtn').onclick=refresh;
 
-function getExtractedCut(logo){
- const t=+$('threshold').value;
- if(logo.cachedCut && logo.cachedThreshold===t) return logo.cachedCut;
+// 去除指定颜色的所有像素，完整保留原图尺寸（如 314×314）
+function getProcessedLogo(logo){
+ const enabled=$('enableRemoveColor').checked;
+ const hex=$('removeColor').value;
+ const tol=+$('tolerance').value;
+ const key=`${enabled}|${hex}|${tol}`;
+ if(logo.cachedCut && logo.cachedKey===key) return logo.cachedCut;
+
  const img=logo.img;
- const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;
- const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);
- const im=g.getImageData(0,0,c.width,c.height),d=im.data;
- for(let i=0;i<d.length;i+=4){
-  const r=d[i],gg=d[i+1],b=d[i+2],bright=(r+gg+b)/3,spread=Math.max(r,gg,b)-Math.min(r,gg,b);
-  if(bright<t || spread>Math.max(28,(255-t)*.55)) d[i+3]=0;
+ const c=document.createElement('canvas');
+ c.width=img.naturalWidth;
+ c.height=img.naturalHeight;
+ const g=c.getContext('2d',{willReadFrequently:true});
+ g.drawImage(img,0,0);
+
+ if(enabled){
+  const target=hexToRgb(hex) || {r:36,g:30,b:27};
+  const im=g.getImageData(0,0,c.width,c.height);
+  const d=im.data;
+  const maxDistSq=tol*tol*3;
+  for(let i=0;i<d.length;i+=4){
+   if(d[i+3]===0) continue;
+   const dr=d[i]-target.r;
+   const dg=d[i+1]-target.g;
+   const db=d[i+2]-target.b;
+   const distSq=dr*dr+dg*dg+db*db;
+   if(distSq<=maxDistSq){
+    d[i+3]=0;
+   }
+  }
+  g.putImageData(im,0,0);
  }
- g.putImageData(im,0,0);
- const bounds=g.getImageData(0,0,c.width,c.height).data;let minX=c.width,minY=c.height,maxX=-1,maxY=-1;
- for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(bounds[(y*c.width+x)*4+3]>0){minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y)}
- let res=c;
- if(maxX>=0){
-  const out=document.createElement('canvas');out.width=maxX-minX+1;out.height=maxY-minY+1;
-  out.getContext('2d').drawImage(c,minX,minY,out.width,out.height,0,0,out.width,out.height);
-  res=out;
- }
- logo.cachedCut=res;
- logo.cachedThreshold=t;
- return res;
+
+ logo.cachedCut=c;
+ logo.cachedKey=key;
+ return c;
 }
 
-function getSlotGeometry(cut,slot,canvasW,canvasH){
- const maxW=Math.max(1,slot.maxWidth||50);
- const maxH=Math.max(1,slot.maxHeight||50);
- // 等比缩放至限制框（大于则缩小，小于则自动放大，不拉伸）
- const scale=Math.min(maxW/cut.width,maxH/cut.height);
- const w=cut.width*scale;
- const h=cut.height*scale;
+// 将点位输入的「屏幕 px」统一按主预览画布缩放比换算为原图像素，保证预览与导出一致
+function getSlotGeometry(processed,slot,canvasW,canvasH,displayScaleOverride=null){
+ const scaleX=(displayScaleOverride!==null) ? displayScaleOverride : getCanvasDisplayScale();
+ const maxW=Math.max(1,(slot.maxWidth||500)*scaleX);
+ const maxH=Math.max(1,(slot.maxHeight||500)*scaleX);
+ const scale=Math.min(maxW/processed.width,maxH/processed.height);
+ const w=processed.width*scale;
+ const h=processed.height*scale;
  const cx=canvasW*(slot.x/100);
  const cy=canvasH*(slot.y/100);
  return {w,h,cx,cy};
 }
 
-// 将同一个 Logo 绘制到所有已启用的点位上
-function drawComposite(target,logo,highlightSlotId=null){
- const g=target.getContext('2d');
- target.width=productImage.naturalWidth;
- target.height=productImage.naturalHeight;
- g.clearRect(0,0,target.width,target.height);
- g.drawImage(productImage,0,0);
+// 计算屏幕像素在当前 canvas 内部坐标系下的缩放比例与尺子尺寸
+function getRulerCanvasMetrics(){
+ const scaleX=getCanvasDisplayScale();
+ return {
+  scaleX,
+  len:ruler.px * scaleX,
+  h:ruler.thickness * scaleX
+ };
+}
 
- const cut=getExtractedCut(logo);
- const enabledSlots=slots.filter(s=>s.enabled);
+// 绘制比例参考尺（按屏幕实际显示像素校准，仅用于预览，导出时不调用）
+function drawRuler(g, canvasW, canvasH){
+ if(!ruler.enabled) return;
+ const {scaleX, len, h}=getRulerCanvasMetrics();
+ const cx=canvasW*(ruler.x/100);
+ const cy=canvasH*(ruler.y/100);
+ const totalCm=ruler.cm;
+ const pxPerCm=len/totalCm;
 
- for(const slot of enabledSlots){
-  const {w,h,cx,cy}=getSlotGeometry(cut,slot,target.width,target.height);
-  g.save();
-  g.imageSmoothingEnabled=true;
-  g.imageSmoothingQuality='high';
-  g.globalAlpha=slot.opacity/100;
-  g.translate(cx,cy);
-  g.rotate(slot.rotate*Math.PI/180);
-  g.drawImage(cut,-w/2,-h/2,w,h);
+ g.save();
+ g.translate(cx, cy);
+ g.rotate(ruler.rotate * Math.PI / 180);
 
-  // 预览时给当前选中的点位绘制蓝色虚线框标识
-  if(highlightSlotId===slot.id){
-   g.globalAlpha=1;
-   const lineW=Math.max(1.5,target.width/500);
-   g.strokeStyle='#00a8ff';
-   g.lineWidth=lineW;
-   g.setLineDash([lineW*4,lineW*3]);
-   g.strokeRect(-w/2-lineW,-h/2-lineW,w+lineW*2,h+lineW*2);
+ g.fillStyle='rgba(255, 235, 130, 0.85)';
+ g.strokeStyle='rgba(120, 75, 0, 0.9)';
+ g.lineWidth=1.5 * scaleX;
+ g.fillRect(-len/2, -h/2, len, h);
+ g.strokeRect(-len/2, -h/2, len, h);
+
+ g.beginPath();
+ g.strokeStyle='#332200';
+ g.fillStyle='#221500';
+ g.font=`bold ${Math.max(10, Math.round(12 * scaleX))}px Inter, "Microsoft YaHei", sans-serif`;
+ g.textAlign='center';
+ g.textBaseline='top';
+
+ const maxSubTicks=Math.round(totalCm * 10);
+ for(let i=0;i<=maxSubTicks;i++){
+  const cmVal=i/10;
+  if(cmVal>totalCm+1e-6) break;
+  const xPos=-len/2 + cmVal*pxPerCm;
+
+  let tickH=7 * scaleX;
+  if(i%10===0){
+   tickH=18 * scaleX;
+   g.fillText(`${Math.round(cmVal)}`, xPos, -h/2 + tickH + 3 * scaleX);
+  }else if(i%5===0){
+   tickH=12 * scaleX;
   }
-  g.restore();
+
+  g.moveTo(xPos, -h/2);
+  g.lineTo(xPos, -h/2 + tickH);
+ }
+ g.lineWidth=1 * scaleX;
+ g.stroke();
+
+ g.font=`${Math.max(9, Math.round(11 * scaleX))}px Inter, "Microsoft YaHei", sans-serif`;
+ g.textAlign='right';
+ g.textBaseline='bottom';
+ g.fillStyle='rgba(80, 45, 0, 0.85)';
+ g.fillText(`${totalCm}cm = ${ruler.px}px(屏)`, len/2 - 4 * scaleX, h/2 - 3 * scaleX);
+
+ g.beginPath();
+ g.strokeStyle='rgba(220, 38, 38, 0.8)';
+ g.lineWidth=1.2 * scaleX;
+ g.moveTo(-6 * scaleX, 0); g.lineTo(6 * scaleX, 0);
+ g.moveTo(0, -6 * scaleX); g.lineTo(0, 6 * scaleX);
+ g.stroke();
+
+ g.restore();
+}
+
+function drawComposite(target,logo,highlightSlotId=null,showRuler=false,displayScaleOverride=null){
+ const g=target.getContext('2d');
+ target.width=productImage ? productImage.naturalWidth : 900;
+ target.height=productImage ? productImage.naturalHeight : 700;
+ g.clearRect(0,0,target.width,target.height);
+ if(productImage){
+  g.drawImage(productImage,0,0);
+ }
+
+ if(logo && productImage){
+  const processed=getProcessedLogo(logo);
+  const enabledSlots=slots.filter(s=>s.enabled);
+
+  for(const slot of enabledSlots){
+   const {w,h,cx,cy}=getSlotGeometry(processed,slot,target.width,target.height,displayScaleOverride);
+   g.save();
+   g.imageSmoothingEnabled=true;
+   g.imageSmoothingQuality='high';
+   g.globalAlpha=slot.opacity/100;
+   g.translate(cx,cy);
+   g.rotate(slot.rotate*Math.PI/180);
+   g.drawImage(processed,-w/2,-h/2,w,h);
+
+   if(highlightSlotId===slot.id){
+    g.globalAlpha=1;
+    const lineW=Math.max(1.5,target.width/500);
+    g.strokeStyle='#00a8ff';
+    g.lineWidth=lineW;
+    g.setLineDash([lineW*4,lineW*3]);
+    g.strokeRect(-w/2-lineW,-h/2-lineW,w+lineW*2,h+lineW*2);
+   }
+   g.restore();
+  }
+ }
+
+ if(showRuler){
+  drawRuler(g, target.width, target.height);
  }
 }
 
 function refresh(){
  const enabledSlots=slots.filter(s=>s.enabled);
- if(!productImage || !logoImages.length || !enabledSlots.length){
+ if(!productImage){
   $('exportBtn').disabled=true;
-  if(productImage && logoImages.length && !enabledSlots.length){
-   const g=canvas.getContext('2d');
-   canvas.width=productImage.naturalWidth;
-   canvas.height=productImage.naturalHeight;
-   g.drawImage(productImage,0,0);
-   setStatus('请至少勾选启用一个放置点位。');
-  }else if(logoImages.length && !productImage){
+  drawComposite(canvas, null, null, true);
+  renderSlotList();
+  if(logoImages.length){
    setStatus(`已载入 ${logoImages.length} 张 Logo，请继续上传商品图片。`);
   }
   return;
  }
 
+ if(!logoImages.length || !enabledSlots.length){
+  $('exportBtn').disabled=true;
+  drawComposite(canvas, null, null, true);
+  renderSlotList();
+  setStatus(!logoImages.length ? '请上传 Logo 图片或 ZIP 压缩包。' : '请至少勾选启用一个放置点位。');
+  return;
+ }
+
  const currentLogo=logoImages[previewLogoIndex] || logoImages[0];
  const activeSlot=slots[activeSlotIndex];
- drawComposite(canvas,currentLogo,activeSlot?activeSlot.id:null);
+ drawComposite(canvas,currentLogo,activeSlot?activeSlot.id:null,true);
+ renderSlotList();
  $('exportBtn').disabled=false;
- setStatus(`已载入 ${logoImages.length} 张 Logo，共 ${enabledSlots.length} 个有效点位；当前预览：${currentLogo.name}`);
+ const iw=currentLogo.img.naturalWidth,ih=currentLogo.img.naturalHeight;
+ setStatus(`已载入 ${logoImages.length} 张 Logo，共 ${enabledSlots.length} 个有效点位；当前预览：${currentLogo.name}（原尺寸 ${iw}×${ih}px）`);
 }
 
-// 支持在画布上直接拖拽任意点位
+// 拖拽交互（支持拖拽尺子或任意 Logo 点位）
 let dragState=null;
 function getCanvasCoords(e){
  const rect=canvas.getBoundingClientRect();
@@ -446,16 +703,34 @@ function getCanvasCoords(e){
 }
 
 canvas.addEventListener('mousedown',e=>{
- if(!productImage || !logoImages.length)return;
- const currentLogo=logoImages[previewLogoIndex] || logoImages[0];
- const cut=getExtractedCut(currentLogo);
  const {px,py}=getCanvasCoords(e);
 
- // 从上层往下层检测命中点位
+ // 1. 优先检测是否命中参考尺子
+ if(ruler.enabled){
+  const {scaleX, len, h}=getRulerCanvasMetrics();
+  const cx=canvas.width*(ruler.x/100);
+  const cy=canvas.height*(ruler.y/100);
+  const rad=-ruler.rotate*Math.PI/180;
+  const dx=px-cx,dy=py-cy;
+  const localX=dx*Math.cos(rad)-dy*Math.sin(rad);
+  const localY=dx*Math.sin(rad)+dy*Math.cos(rad);
+  const hitPad=6*scaleX;
+  if(Math.abs(localX)<=len/2+hitPad && Math.abs(localY)<=h/2+hitPad){
+   dragState={type:'ruler',offsetX:px-cx,offsetY:py-cy};
+   canvas.classList.add('dragging');
+   return;
+  }
+ }
+
+ // 2. 检测是否命中某个 Logo 点位
+ if(!productImage || !logoImages.length)return;
+ const currentLogo=logoImages[previewLogoIndex] || logoImages[0];
+ const processed=getProcessedLogo(currentLogo);
+
  for(let i=slots.length-1;i>=0;i--){
   const slot=slots[i];
   if(!slot.enabled)continue;
-  const {w,h,cx,cy}=getSlotGeometry(cut,slot,canvas.width,canvas.height);
+  const {w,h,cx,cy}=getSlotGeometry(processed,slot,canvas.width,canvas.height);
   const rad=-slot.rotate*Math.PI/180;
   const dx=px-cx,dy=py-cy;
   const localX=dx*Math.cos(rad)-dy*Math.sin(rad);
@@ -463,7 +738,7 @@ canvas.addEventListener('mousedown',e=>{
   const pad=Math.max(12,canvas.width*0.015);
   if(Math.abs(localX)<=w/2+pad && Math.abs(localY)<=h/2+pad){
    activeSlotIndex=i;
-   dragState={slotIdx:i,offsetX:px-cx,offsetY:py-cy};
+   dragState={type:'slot',slotIdx:i,offsetX:px-cx,offsetY:py-cy};
    canvas.classList.add('dragging');
    renderSlotList();
    refresh();
@@ -473,17 +748,24 @@ canvas.addEventListener('mousedown',e=>{
 });
 
 window.addEventListener('mousemove',e=>{
- if(!dragState || !productImage)return;
+ if(!dragState)return;
  const {px,py}=getCanvasCoords(e);
- const slot=slots[dragState.slotIdx];
- if(!slot)return;
  const newCx=Math.max(0,Math.min(canvas.width,px-dragState.offsetX));
  const newCy=Math.max(0,Math.min(canvas.height,py-dragState.offsetY));
- slot.x=+(newCx/canvas.width*100).toFixed(1);
- slot.y=+(newCy/canvas.height*100).toFixed(1);
- slot.position='custom';
- renderSlotList();
- refresh();
+
+ if(dragState.type==='ruler'){
+  ruler.x=+(newCx/canvas.width*100).toFixed(1);
+  ruler.y=+(newCy/canvas.height*100).toFixed(1);
+  refresh();
+ }else if(dragState.type==='slot'){
+  const slot=slots[dragState.slotIdx];
+  if(!slot)return;
+  slot.x=+(newCx/canvas.width*100).toFixed(1);
+  slot.y=+(newCy/canvas.height*100).toFixed(1);
+  slot.position='custom';
+  renderSlotList();
+  refresh();
+ }
 });
 
 window.addEventListener('mouseup',()=>{
@@ -493,7 +775,10 @@ window.addEventListener('mouseup',()=>{
  }
 });
 
-// 批量导出 ZIP：遍历每张 Logo，将其同时绘制到所有已启用点位上，生成一张图并打包
+// 窗口尺寸变化时重绘，确保尺子与点位换算同步刷新
+window.addEventListener('resize', refresh);
+
+// 批量导出 ZIP（锁定当前预览的显示缩放倍率，确保与屏幕校准一致且不绘制尺子/虚线框）
 $('exportBtn').onclick=async()=>{
  if(!window.JSZip){setStatus('ZIP 组件加载失败，请检查网络后刷新页面。');return}
  const enabledSlots=slots.filter(s=>s.enabled);
@@ -502,13 +787,13 @@ $('exportBtn').onclick=async()=>{
  $('exportBtn').disabled=true;
  setStatus('正在批量生成多点位合成图片，请稍候…');
  const zip=new JSZip(),out=document.createElement('canvas');
+ const lockedDisplayScale=getCanvasDisplayScale();
 
  for(let i=0;i<logoImages.length;i++){
-  // 导出时不绘制蓝色选中框
-  drawComposite(out,logoImages[i],null);
+  drawComposite(out,logoImages[i],null,false,lockedDisplayScale);
   const blob=await new Promise(r=>out.toBlob(r,'image/png'));
-  const safe=logoImages[i].name.replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]/g,'_');
-  zip.file(`${String(i+1).padStart(2,'0')}_${safe}_合成.png`,blob);
+  const fileName=buildExportFileName(logoImages[i].name, i);
+  zip.file(fileName,blob);
  }
 
  const blob=await zip.generateAsync({type:'blob'});
@@ -519,8 +804,11 @@ $('exportBtn').onclick=async()=>{
  $('exportBtn').disabled=false;
 };
 
-// 初始化渲染默认点位列表
+// 初始化
 renderSlotList();
+updateExportNamePreview();
+updateRulerRatioText();
+refresh();
 </script>
 </body>
 </html>
