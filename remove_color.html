@@ -1311,14 +1311,14 @@
           try {
             if (state.items.length === 1) {
               const it = state.items[0];
-              triggerDownload(it.url, safeName(it.name) + "-去色" + extOf());
+              triggerDownload(it.url, safeName(it.name) + "" + extOf());
               toast("已下载 1 张图片");
             } else {
               const JSZip = await loadJSZip();
               const zip = new JSZip();
               const used = new Set();
               state.items.forEach((it) => {
-                let base = safeName(it.name) + "-去色";
+                let base = safeName(it.name) + "";
                 let name = base + extOf(),
                   k = 2;
                 while (used.has(name)) {
