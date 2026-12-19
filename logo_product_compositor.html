@@ -164,7 +164,7 @@
         min-height: 18px;
       }
 
-      /* Logo 列表（可点击切换预览） */
+      /* Logo 列表 */
       .logo-list {
         display: flex;
         gap: 6px;
@@ -192,6 +192,10 @@
       .logo-chip.active {
         background: #242424;
         color: white;
+      }
+      .logo-chip.has-protect::after {
+        content: " 🛡";
+        font-size: 11px;
       }
 
       /* 放置点位列表 */
@@ -298,6 +302,13 @@
         margin-top: 6px;
         font-weight: 500;
       }
+      .persp-box {
+        padding: 10px;
+        background: #f8f9fb;
+        border-radius: 9px;
+        border: 1px solid #eceef2;
+        margin: 10px 0;
+      }
       @media (max-width: 880px) {
         body {
           padding: 14px;
@@ -309,14 +320,74 @@
 
       .preview {
         position: sticky;
-        top: 75px;
+        top: 24px;
+      }
+
+      /* 保护区编辑弹窗 */
+      .protect-modal {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.52);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 999;
+        padding: 20px;
+      }
+      .protect-modal.open {
+        display: flex;
+      }
+      .protect-dialog {
+        background: #fff;
+        border-radius: 14px;
+        padding: 18px;
+        width: min(760px, 100%);
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+      }
+      .protect-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .protect-head h3 {
+        margin: 0;
+        font-size: 16px;
+      }
+      .protect-canvas-wrap {
+        background: repeating-conic-gradient(#e5e5e5 0% 25%, #fff 0% 50%)
+          50%/18px 18px;
+        border: 1px solid #ddd;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 10px;
+        overflow: auto;
+        max-height: 60vh;
+      }
+      #protectCanvas {
+        max-width: 100%;
+        max-height: 56vh;
+        cursor: crosshair;
+        display: block;
+      }
+      .protect-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
       }
     </style>
   </head>
   <body>
     <main>
       <h1 style="margin-bottom: 20px">商品 Logo 批量合成工具</h1>
-      <!-- <p class="sub">上传多张 Logo（支持直接上传 ZIP）和一张商品图，去除指定背景色并保留原始透明画布尺寸，支持同图多点位批量合成、自定义文件名与可旋转比例参考尺。</p> -->
 
       <div class="layout">
         <section class="panel">
@@ -391,18 +462,35 @@
               会移除与选定颜色接近的像素（变为透明），<b>不裁剪透明外围</b>，完整保留
               Logo 原始尺寸（如 314×314）。
             </div>
+            <div class="actions" style="margin-top: 10px">
+              <button
+                type="button"
+                id="openProtectBtn"
+                class="secondary small"
+                disabled
+              >
+                🛡 设置当前 Logo 保护区（不去色）
+              </button>
+              <span
+                class="hint"
+                id="protectCountHint"
+                style="align-self: center"
+                >未设置保护区</span
+              >
+            </div>
           </div>
 
           <hr style="border: 0; border-top: 1px solid #eee; margin: 16px 0" />
 
           <h2>
-            <span>2. 放置点位设置（同图多次放置）</span>
+            <span>2. 放置点位设置</span>
             <button type="button" id="addSlotBtn" class="small">
               + 添加点位
             </button>
           </h2>
           <div class="hint">
-            每个点位会在商品图上放置一次当前 Logo，各自独立维护位置与尺寸：
+            每个点位会在商品图上放置一次当前 Logo，各自独立维护位置、尺寸与 4
+            角点透视：
           </div>
           <div id="slotList" class="slot-list"></div>
 
@@ -485,12 +573,37 @@
               </div>
             </div>
             <div class="hint">
-              按<b>屏幕显示像素</b>换算为原图真实像素并等比缩放（例如 314×314
-              不拉伸变形）。导出前请勿缩放浏览器窗口，以保持比例一致。
+              按<b>屏幕显示像素</b>换算为原图真实像素并等比缩放。导出前请勿缩放浏览器窗口，以保持比例一致。
+            </div>
+
+            <div class="persp-box">
+              <div
+                style="
+                  display: flex;
+                  align-items: center;
+                  justify-content: space-between;
+                  margin-bottom: 6px;
+                "
+              >
+                <span style="font-size: 13px; font-weight: 600; color: #444"
+                  >4 角点透视变形</span
+                >
+                <button
+                  type="button"
+                  id="resetPerspectiveBtn"
+                  class="secondary small"
+                >
+                  复位为矩形
+                </button>
+              </div>
+              <div class="hint" style="color: #888">
+                选中点位后，直接拖动预览画布上的 4 个<b>绿色角点手柄</b>（左上 /
+                右上 / 右下 / 左下），即可按真实透视贴合倾斜商品表面。
+              </div>
             </div>
 
             <div class="field">
-              <label>旋转角度 <span id="rotateVal">0°</span></label
+              <label>整体旋转角度 <span id="rotateVal">0°</span></label
               ><input id="rotate" type="range" min="-180" max="180" value="0" />
             </div>
             <div class="field">
@@ -508,7 +621,7 @@
           <hr style="border: 0; border-top: 1px solid #eee; margin: 16px 0" />
 
           <h2>
-            <span>3. 比例参考尺（仅预览，不导出）</span>
+            <span>3. 比例参考尺</span>
             <button type="button" id="resetRulerBtn" class="secondary small">
               居中复位
             </button>
@@ -517,7 +630,7 @@
             <div class="field" style="margin: 0 0 8px">
               <label style="margin: 0">
                 <span class="switch-label"
-                  ><input type="checkbox" id="enableRuler" checked />
+                  ><input type="checkbox" id="enableRuler" />
                   在预览画布上显示尺子</span
                 >
               </label>
@@ -602,7 +715,7 @@
           <h2>
             <span>合成预览</span>
             <span class="hint" style="font-weight: normal"
-              >提示：在画布上可直接按住拖动 Logo 或尺子</span
+              >拖动 Logo 主体移动，拖动 4 个绿色角点做透视变形</span
             >
           </h2>
           <div class="preview-wrap">
@@ -610,24 +723,125 @@
           </div>
           <p class="hint">
             预览中显示当前选中的 Logo
-            在所有已启用点位上的合成效果（蓝色虚线框为当前编辑点位，黄色为可旋转比例参考尺，导出
-            ZIP 时不包含参考尺与虚线框）。
+            在所有已启用点位上的合成效果（蓝色虚线框与绿色角点为当前编辑点位，黄色为可旋转比例参考尺，导出
+            ZIP 时自动隐藏所有辅助线与参考尺）。
           </p>
         </section>
       </div>
     </main>
+
+    <div id="protectModal" class="protect-modal">
+      <div class="protect-dialog">
+        <div class="protect-head">
+          <h3 id="protectTitle">设置 Logo 保护区</h3>
+          <button type="button" id="closeProtectBtn" class="secondary small">
+            完成并关闭
+          </button>
+        </div>
+        <div class="protect-bar">
+          <div
+            style="
+              display: flex;
+              gap: 6px;
+              align-items: center;
+              flex-wrap: wrap;
+            "
+          >
+            <button
+              type="button"
+              id="toolBrushBtn"
+              class="small"
+              data-tool="brush"
+            >
+              自由涂抹
+            </button>
+            <button
+              type="button"
+              id="toolEllipseBtn"
+              class="secondary small"
+              data-tool="ellipse"
+            >
+              椭圆/圆
+            </button>
+            <button
+              type="button"
+              id="toolRectBtn"
+              class="secondary small"
+              data-tool="rect"
+            >
+              矩形
+            </button>
+            <label
+              class="hint"
+              style="
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                margin: 0 0 0 6px;
+              "
+            >
+              笔刷
+              <input
+                id="protectBrushSize"
+                type="range"
+                min="2"
+                max="80"
+                value="22"
+                style="width: 84px"
+              />
+              <span id="protectBrushVal">22</span>
+            </label>
+          </div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap">
+            <button
+              type="button"
+              id="toggleProtectPreviewBtn"
+              class="secondary small"
+            >
+              切换：原图对照
+            </button>
+            <button type="button" id="undoProtectBtn" class="secondary small">
+              撤销上一步
+            </button>
+            <button type="button" id="clearProtectBtn" class="secondary small">
+              清空全部
+            </button>
+          </div>
+        </div>
+        <div class="protect-canvas-wrap">
+          <canvas id="protectCanvas"></canvas>
+        </div>
+        <div class="protect-bar">
+          <span class="hint" id="protectModalInfo"
+            >当前已绘制 0 个保护区域</span
+          >
+          <span class="hint"
+            >绿区为保护范围（不去色）；涂抹与框选均按原图坐标保存</span
+          >
+        </div>
+      </div>
+    </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <script>
       const $ = (id) => document.getElementById(id);
       const canvas = $("canvas"),
         ctx = canvas.getContext("2d");
-      let logoImages = []; // [{ name, img, cachedCut, cachedKey }]
+      let logoImages = []; // [{ name, img, cachedCut, cachedKey, protectShapes }]
       let previewLogoIndex = 0;
       let productImage = null;
       let nextSlotId = 1;
 
-      // 放置点位数组：默认最大宽高 500（屏幕 px）
+      function createDefaultCornerOffsets() {
+        return [
+          { x: 0, y: 0 }, // 左上 (TL)
+          { x: 0, y: 0 }, // 右上 (TR)
+          { x: 0, y: 0 }, // 右下 (BR)
+          { x: 0, y: 0 }, // 左下 (BL)
+        ];
+      }
+
+      // 放置点位数组：cornerOffsets 为相对于未变形矩形四角（缩放后本地坐标系）的归一化偏移
       let slots = [
         {
           id: nextSlotId++,
@@ -639,22 +853,24 @@
           maxHeight: 500,
           rotate: 0,
           opacity: 100,
+          cornerOffsets: createDefaultCornerOffsets(),
         },
       ];
       let activeSlotIndex = 0;
 
-      // 参考尺状态（百分比中心坐标，绕中心旋转，px 为屏幕实际显示像素）
+      // 参考尺状态
       let ruler = {
-        enabled: true,
+        enabled: false,
         cm: 5,
         px: 500,
-        x: 50, // %
-        y: 50, // %
+        x: 50,
+        y: 50,
         rotate: 0,
         thickness: 44,
       };
 
       const IMG_EXT_RE = /\.(png|jpe?g|webp|gif|bmp)$/i;
+      const MESH_GRID = 18; // 透视网格细分数（越高边缘越平滑）
 
       function loadImageFromBlob(blob) {
         return new Promise((resolve, reject) => {
@@ -686,13 +902,11 @@
         };
       }
 
-      // 获取主预览画布的「原图像素 / 屏幕显示像素」倍率
       function getCanvasDisplayScale() {
         const rect = canvas.getBoundingClientRect();
         return rect.width && canvas.width ? canvas.width / rect.width : 1;
       }
 
-      // 生成最终导出文件名
       function buildExportFileName(originalName, index) {
         const base = originalName.replace(/\.[^.]+$/, "");
         const idxStr = String(index + 1).padStart(2, "0");
@@ -713,9 +927,20 @@
           `导出预览：${buildExportFileName(sampleName, sampleIdx)}`;
       }
 
+      function getDefaultZipFileName() {
+        const tpl = $("filenameTemplate").value.trim();
+        const stripped = tpl
+          .replaceAll("{name}", "")
+          .replaceAll("{index}", "")
+          .replace(/^[_-]+|[_-]+$/g, "")
+          .replace(/[\\/:*?"<>|]/g, "_")
+          .trim();
+        const baseName = stripped || "商品批量增加logo图";
+        return `${baseName}.zip`;
+      }
+
       $("filenameTemplate").addEventListener("input", updateExportNamePreview);
 
-      // 更新尺子比例显示
       function updateRulerRatioText() {
         const cm = Math.max(0.1, +$("rulerCm").value || 5);
         const px = Math.max(10, +$("rulerPx").value || 500);
@@ -787,6 +1012,7 @@
                     img,
                     cachedCut: null,
                     cachedKey: null,
+                    protectShapes: [],
                   });
                 } catch {}
               }
@@ -801,6 +1027,7 @@
                 img,
                 cachedCut: null,
                 cachedKey: null,
+                protectShapes: [],
               });
             } catch {}
           }
@@ -808,15 +1035,29 @@
         return items;
       }
 
+      function updateProtectHint() {
+        const logo = logoImages[previewLogoIndex];
+        const btn = $("openProtectBtn");
+        const hint = $("protectCountHint");
+        if (!logo) {
+          btn.disabled = true;
+          hint.textContent = "未设置保护区";
+          return;
+        }
+        btn.disabled = false;
+        const n = (logo.protectShapes || []).length;
+        hint.textContent = n ? `当前 Logo 已保护 ${n} 个区域` : "未设置保护区";
+      }
+
       function renderLogoChips() {
         $("logoList").innerHTML = logoImages
-          .map(
-            (x, idx) => `
-  <span class="logo-chip ${idx === previewLogoIndex ? "active" : ""}" data-logo-idx="${idx}" title="${x.name.replaceAll('"', "&quot;")} (${x.img.naturalWidth}×${x.img.naturalHeight}px)">${x.name}</span>
- `,
-          )
+          .map((x, idx) => {
+            const hasProtect = (x.protectShapes || []).length > 0;
+            return `<span class="logo-chip ${idx === previewLogoIndex ? "active" : ""} ${hasProtect ? "has-protect" : ""}" data-logo-idx="${idx}" title="${x.name.replaceAll('"', "&quot;")} (${x.img.naturalWidth}×${x.img.naturalHeight}px)${hasProtect ? " · 含保护区" : ""}">${x.name}</span>`;
+          })
           .join("");
         updateExportNamePreview();
+        updateProtectHint();
       }
 
       $("logoList").addEventListener("click", (e) => {
@@ -849,35 +1090,54 @@
         }
       });
 
-      // 去色控件联动
-      $("enableRemoveColor").addEventListener("change", refresh);
+      function refreshProtectIfOpen() {
+        if (protectModal.classList.contains("open")) {
+          drawProtectEditor();
+        }
+      }
+
+      $("enableRemoveColor").addEventListener("change", () => {
+        refreshProtectIfOpen();
+        refresh();
+      });
       $("removeColor").addEventListener("input", () => {
         $("removeColorHex").value = $("removeColor").value;
+        refreshProtectIfOpen();
         refresh();
       });
       $("removeColorHex").addEventListener("input", () => {
         const val = $("removeColorHex").value.trim();
         if (/^#[0-9a-fA-F]{6}$/.test(val)) {
           $("removeColor").value = val;
+          refreshProtectIfOpen();
           refresh();
         }
       });
       $("presetBlackBtn").addEventListener("click", () => {
         $("removeColor").value = "#000000";
         $("removeColorHex").value = "#000000";
+        refreshProtectIfOpen();
         refresh();
       });
       $("presetWhiteBtn").addEventListener("click", () => {
         $("removeColor").value = "#ffffff";
         $("removeColorHex").value = "#ffffff";
+        refreshProtectIfOpen();
         refresh();
       });
       $("tolerance").addEventListener("input", () => {
         $("toleranceVal").textContent = $("tolerance").value;
+        refreshProtectIfOpen();
         refresh();
       });
 
-      // 渲染点位列表与同步表单
+      function hasPerspective(slot) {
+        if (!slot.cornerOffsets) return false;
+        return slot.cornerOffsets.some(
+          (o) => Math.abs(o.x) > 1e-4 || Math.abs(o.y) > 1e-4,
+        );
+      }
+
       function renderSlotList() {
         if (activeSlotIndex >= slots.length) activeSlotIndex = slots.length - 1;
         if (activeSlotIndex < 0) activeSlotIndex = 0;
@@ -887,12 +1147,13 @@
           .map((s, idx) => {
             const realW = Math.round(s.maxWidth * displayScale);
             const realH = Math.round(s.maxHeight * displayScale);
+            const pTag = hasPerspective(s) ? " · 透视" : "";
             return `
   <div class="slot-item ${idx === activeSlotIndex ? "active" : ""} ${s.enabled ? "" : "disabled-item"}" data-slot-idx="${idx}">
    <div class="slot-info">
     <input type="checkbox" ${s.enabled ? "checked" : ""} data-action="toggle" data-slot-idx="${idx}" title="启用/禁用此点位">
     <span class="slot-title">点位 ${idx + 1}</span>
-    <span class="slot-meta">(${s.x}%, ${s.y}%) · 屏 ${s.maxWidth}×${s.maxHeight}px (原图 ${realW}×${realH}px)</span>
+    <span class="slot-meta">(${s.x}%, ${s.y}%) · 屏 ${s.maxWidth}×${s.maxHeight}px (原图 ${realW}×${realH}px)${pTag}</span>
    </div>
    <div class="slot-btns">
     <button type="button" class="icon-btn" data-action="duplicate" data-slot-idx="${idx}" title="复制此点位">复制</button>
@@ -949,6 +1210,7 @@
           maxHeight: base.maxHeight,
           rotate: base.rotate,
           opacity: base.opacity,
+          cornerOffsets: createDefaultCornerOffsets(),
         });
         activeSlotIndex = slots.length - 1;
         renderSlotList();
@@ -973,6 +1235,9 @@
               x: Math.min(95, +(src.x + 6).toFixed(1)),
               y: Math.min(95, +(src.y + 6).toFixed(1)),
               position: "custom",
+              cornerOffsets: (
+                src.cornerOffsets || createDefaultCornerOffsets()
+              ).map((o) => ({ x: o.x, y: o.y })),
             };
             slots.splice(idx + 1, 0, copy);
             activeSlotIndex = idx + 1;
@@ -995,107 +1260,6 @@
         }
       });
 
-      function updateActiveSlot(updater) {
-        const s = slots[activeSlotIndex];
-        if (!s) return;
-        updater(s);
-        renderSlotList();
-        refresh();
-      }
-
-      $("x").addEventListener("input", () =>
-        updateActiveSlot((s) => {
-          s.x = +$("x").value;
-          s.position = "custom";
-        }),
-      );
-      $("y").addEventListener("input", () =>
-        updateActiveSlot((s) => {
-          s.y = +$("y").value;
-          s.position = "custom";
-        }),
-      );
-      // $("maxWidth").addEventListener("input", () =>
-      //   updateActiveSlot((s) => {
-      //     s.maxWidth = Math.max(1, +$("maxWidth").value || 500);
-      //   }),
-      // );
-      // $("maxHeight").addEventListener("input", () =>
-      //   updateActiveSlot((s) => {
-      //     s.maxHeight = Math.max(1, +$("maxHeight").value || 500);
-      //   }),
-      // );
-      // 输入过程中：允许暂时为空，且不反向重写输入框的值
-      $("maxWidth").addEventListener("input", () => {
-        const val = $("maxWidth").value.trim();
-        if (val === "") return; // 删空时不跳回 500
-        const num = +val;
-        if (Number.isFinite(num) && num >= 1) {
-          const s = slots[activeSlotIndex];
-          if (!s) return;
-          s.maxWidth = num;
-          updateSlotListMetaOnly();
-          refresh();
-        }
-      });
-
-      $("maxHeight").addEventListener("input", () => {
-        const val = $("maxHeight").value.trim();
-        if (val === "") return; // 删空时不跳回 500
-        const num = +val;
-        if (Number.isFinite(num) && num >= 1) {
-          const s = slots[activeSlotIndex];
-          if (!s) return;
-          s.maxHeight = num;
-          updateSlotListMetaOnly();
-          refresh();
-        }
-      });
-
-      // 失去焦点时：如果用户最终留空，再恢复默认值 500
-      function clampSizeOnBlur(id, prop) {
-        $(id).addEventListener("blur", () => {
-          const s = slots[activeSlotIndex];
-          if (!s) return;
-          const num = +$(id).value;
-          if (!$(id).value.trim() || !Number.isFinite(num) || num < 1) {
-            s[prop] = 500;
-            $(id).value = 500;
-            renderSlotList();
-            refresh();
-          }
-        });
-      }
-      clampSizeOnBlur("maxWidth", "maxWidth");
-      clampSizeOnBlur("maxHeight", "maxHeight");
-
-      // 仅更新列表里的文字说明，不重绘整个表单输入值
-      // function updateSlotListMetaOnly() {
-      //   const displayScale = getCanvasDisplayScale();
-      //   const s = slots[activeSlotIndex];
-      //   const metaEl = document.querySelector(
-      //     `.slot-item[data-slot-idx="${activeSlotIndex}"] .slot-meta`,
-      //   );
-      //   if (s && metaEl) {
-      //     const realW = Math.round(s.maxWidth * displayScale);
-      //     const realH = Math.round(s.maxHeight * displayScale);
-      //     metaEl.textContent = `(${s.x}%, ${s.y}%) · 屏 ${s.maxWidth}×${s.maxHeight}px (原图 ${realW}×${realH}px)`;
-      //   }
-      // }
-
-      // function updateSlotListMetaOnly() {
-      //   const displayScale = getCanvasDisplayScale();
-      //   const s = slots[activeSlotIndex];
-      //   const metaEl = document.querySelector(
-      //     `.slot-item[data-slot-idx="${activeSlotIndex}"] .slot-meta`,
-      //   );
-      //   if (s && metaEl) {
-      //     const realW = Math.round(s.maxWidth * displayScale);
-      //     const realH = Math.round(s.maxHeight * displayScale);
-      //     metaEl.textContent = `(${s.x}%, ${s.y}%) · 屏 ${s.maxWidth}×${s.maxHeight}px (原图 ${realW}×${realH}px)`;
-      //   }
-      // }
-
       function updateSlotListMetaOnly() {
         const displayScale = getCanvasDisplayScale();
         const s = slots[activeSlotIndex];
@@ -1105,51 +1269,10 @@
         if (s && metaEl) {
           const realW = Math.round(s.maxWidth * displayScale);
           const realH = Math.round(s.maxHeight * displayScale);
-          metaEl.textContent = `(${s.x}%, ${s.y}%) · 屏 ${s.maxWidth}×${s.maxHeight}px (原图 ${realW}×${realH}px)`;
+          const pTag = hasPerspective(s) ? " · 透视" : "";
+          metaEl.textContent = `(${s.x}%, ${s.y}%) · 屏 ${s.maxWidth}×${s.maxHeight}px (原图 ${realW}×${realH}px)${pTag}`;
         }
       }
-
-      // 通用的数字输入绑定：输入过程绝不回写输入框 value，小数点/删空都能正常输入
-      // function bindNumberInput(
-      //   id,
-      //   prop,
-      //   { min = 0, max = Infinity, fallback = 0, isPos = false } = {},
-      // ) {
-      //   const el = $(id);
-      //   el.addEventListener("input", () => {
-      //     const raw = el.value.trim();
-      //     // 删空或正在输入小数点（如 "50."）时不强制改写
-      //     if (raw === "" || raw === "-" || raw.endsWith(".")) return;
-      //     const num = Number(raw);
-      //     if (!Number.isFinite(num)) return;
-
-      //     const s = slots[activeSlotIndex];
-      //     if (!s) return;
-      //     s[prop] = Math.max(min, Math.min(max, num));
-      //     if (isPos) {
-      //       s.position = "custom";
-      //       $("position").value = "custom";
-      //     }
-      //     updateSlotListMetaOnly();
-      //     refresh();
-      //   });
-
-      //   // 失去焦点时再做最终兜底校正
-      //   el.addEventListener("blur", () => {
-      //     const s = slots[activeSlotIndex];
-      //     if (!s) return;
-      //     const raw = el.value.trim();
-      //     const num = Number(raw);
-      //     if (raw === "" || !Number.isFinite(num)) {
-      //       s[prop] = fallback;
-      //     } else {
-      //       s[prop] = Math.max(min, Math.min(max, num));
-      //     }
-      //     el.value = s[prop];
-      //     updateSlotListMetaOnly();
-      //     refresh();
-      //   });
-      // }
 
       function bindNumberInput(
         id,
@@ -1159,7 +1282,7 @@
         const el = $(id);
         el.addEventListener("input", () => {
           const raw = el.value.trim();
-          if (raw === "" || raw === "-" || raw.endsWith(".")) return; // 删空或刚敲小数点时不干预
+          if (raw === "" || raw === "-" || raw.endsWith(".")) return;
           const num = Number(raw);
           if (!Number.isFinite(num)) return;
 
@@ -1212,71 +1335,120 @@
         fallback: 500,
       });
 
-      // bindNumberInput("x", "x", {
-      //   min: 0,
-      //   max: 100,
-      //   fallback: 50,
-      //   isPos: true,
-      // });
-      // bindNumberInput("y", "y", {
-      //   min: 0,
-      //   max: 100,
-      //   fallback: 50,
-      //   isPos: true,
-      // });
-      // bindNumberInput("maxWidth", "maxWidth", {
-      //   min: 1,
-      //   max: 5000,
-      //   fallback: 500,
-      // });
-      // bindNumberInput("maxHeight", "maxHeight", {
-      //   min: 1,
-      //   max: 5000,
-      //   fallback: 500,
-      // });
+      $("rotate").addEventListener("input", () => {
+        const s = slots[activeSlotIndex];
+        if (!s) return;
+        s.rotate = +$("rotate").value;
+        $("rotateVal").textContent = s.rotate + "°";
+        refresh();
+      });
+      $("opacity").addEventListener("input", () => {
+        const s = slots[activeSlotIndex];
+        if (!s) return;
+        s.opacity = +$("opacity").value;
+        $("opacityVal").textContent = s.opacity + "%";
+        refresh();
+      });
+      $("position").addEventListener("change", () => {
+        const s = slots[activeSlotIndex];
+        if (!s) return;
+        const p = $("position").value;
+        s.position = p;
+        const map = {
+          center: [50, 50],
+          "top-left": [15, 15],
+          "top-center": [50, 15],
+          "top-right": [85, 15],
+          "middle-left": [15, 50],
+          "middle-right": [85, 50],
+          "bottom-left": [15, 85],
+          "bottom-center": [50, 85],
+          "bottom-right": [85, 85],
+        };
+        if (map[p]) {
+          s.x = map[p][0];
+          s.y = map[p][1];
+          $("x").value = s.x;
+          $("y").value = s.y;
+        }
+        updateSlotListMetaOnly();
+        refresh();
+      });
 
-      $("rotate").addEventListener("input", () =>
-        updateActiveSlot((s) => {
-          s.rotate = +$("rotate").value;
-          $("rotateVal").textContent = s.rotate + "°";
-        }),
-      );
-      $("opacity").addEventListener("input", () =>
-        updateActiveSlot((s) => {
-          s.opacity = +$("opacity").value;
-          $("opacityVal").textContent = s.opacity + "%";
-        }),
-      );
-      $("position").addEventListener("change", () =>
-        updateActiveSlot((s) => {
-          const p = $("position").value;
-          s.position = p;
-          const map = {
-            center: [50, 50],
-            "top-left": [15, 15],
-            "top-center": [50, 15],
-            "top-right": [85, 15],
-            "middle-left": [15, 50],
-            "middle-right": [85, 50],
-            "bottom-left": [15, 85],
-            "bottom-center": [50, 85],
-            "bottom-right": [85, 85],
-          };
-          if (map[p]) {
-            s.x = map[p][0];
-            s.y = map[p][1];
-          }
-        }),
-      );
+      $("resetPerspectiveBtn").addEventListener("click", () => {
+        const s = slots[activeSlotIndex];
+        if (!s) return;
+        s.cornerOffsets = createDefaultCornerOffsets();
+        updateSlotListMetaOnly();
+        refresh();
+      });
 
       $("previewBtn").onclick = refresh;
 
-      // 去除指定颜色的所有像素，完整保留原图尺寸（如 314×314）
+      // ========== 多形状保护区蒙版 ==========
+      function renderProtectShapeToCtx(g, shape) {
+        g.save();
+        if (shape.type === "brush") {
+          if (!shape.points || !shape.points.length) {
+            g.restore();
+            return;
+          }
+          g.lineCap = "round";
+          g.lineJoin = "round";
+          g.lineWidth = shape.size || 20;
+          g.strokeStyle = "#10b981";
+          g.fillStyle = "#10b981";
+          if (shape.points.length === 1) {
+            const p = shape.points[0];
+            g.beginPath();
+            g.arc(p.x, p.y, (shape.size || 20) / 2, 0, Math.PI * 2);
+            g.fill();
+          } else {
+            g.beginPath();
+            g.moveTo(shape.points[0].x, shape.points[0].y);
+            for (let i = 1; i < shape.points.length; i++) {
+              g.lineTo(shape.points[i].x, shape.points[i].y);
+            }
+            g.stroke();
+          }
+        } else if (shape.type === "ellipse") {
+          g.fillStyle = "#10b981";
+          g.beginPath();
+          g.ellipse(
+            shape.x + shape.w / 2,
+            shape.y + shape.h / 2,
+            Math.max(0.5, shape.w / 2),
+            Math.max(0.5, shape.h / 2),
+            0,
+            0,
+            Math.PI * 2,
+          );
+          g.fill();
+        } else if (shape.type === "rect") {
+          g.fillStyle = "#10b981";
+          g.fillRect(shape.x, shape.y, shape.w, shape.h);
+        }
+        g.restore();
+      }
+
+      function buildProtectMaskData(width, height, shapes) {
+        if (!shapes || !shapes.length) return null;
+        const mc = document.createElement("canvas");
+        mc.width = width;
+        mc.height = height;
+        const mg = mc.getContext("2d");
+        for (const shape of shapes) {
+          renderProtectShapeToCtx(mg, shape);
+        }
+        return mg.getImageData(0, 0, width, height).data;
+      }
+
       function getProcessedLogo(logo) {
         const enabled = $("enableRemoveColor").checked;
         const hex = $("removeColor").value;
         const tol = +$("tolerance").value;
-        const key = `${enabled}|${hex}|${tol}`;
+        const shapes = logo.protectShapes || [];
+        const key = `${enabled}|${hex}|${tol}|${JSON.stringify(shapes)}`;
         if (logo.cachedCut && logo.cachedKey === key) return logo.cachedCut;
 
         const img = logo.img;
@@ -1290,14 +1462,16 @@
           const target = hexToRgb(hex) || { r: 36, g: 30, b: 27 };
           const im = g.getImageData(0, 0, c.width, c.height);
           const d = im.data;
+          const maskData = buildProtectMaskData(c.width, c.height, shapes);
           const maxDistSq = tol * tol * 3;
+
           for (let i = 0; i < d.length; i += 4) {
             if (d[i + 3] === 0) continue;
+            if (maskData && maskData[i + 3] > 0) continue;
             const dr = d[i] - target.r;
             const dg = d[i + 1] - target.g;
             const db = d[i + 2] - target.b;
-            const distSq = dr * dr + dg * dg + db * db;
-            if (distSq <= maxDistSq) {
+            if (dr * dr + dg * dg + db * db <= maxDistSq) {
               d[i + 3] = 0;
             }
           }
@@ -1309,7 +1483,7 @@
         return c;
       }
 
-      // 将点位输入的「屏幕 px」统一按主预览画布缩放比换算为原图像素，保证预览与导出一致
+      // ========== 4 角点透视网格切片渲染 ==========
       function getSlotGeometry(
         processed,
         slot,
@@ -1331,7 +1505,181 @@
         return { w, h, cx, cy };
       }
 
-      // 计算屏幕像素在当前 canvas 内部坐标系下的缩放比例与尺子尺寸
+      // 计算单个点位在画布世界坐标系下的 4 个实际角点 [TL, TR, BR, BL]
+      function getSlotCorners(
+        processed,
+        slot,
+        canvasW,
+        canvasH,
+        displayScaleOverride = null,
+      ) {
+        const { w, h, cx, cy } = getSlotGeometry(
+          processed,
+          slot,
+          canvasW,
+          canvasH,
+          displayScaleOverride,
+        );
+        const offsets = slot.cornerOffsets || createDefaultCornerOffsets();
+        const base = [
+          { x: -w / 2, y: -h / 2 },
+          { x: w / 2, y: -h / 2 },
+          { x: w / 2, y: h / 2 },
+          { x: -w / 2, y: h / 2 },
+        ];
+        const rad = ((slot.rotate || 0) * Math.PI) / 180;
+        const cos = Math.cos(rad),
+          sin = Math.sin(rad);
+
+        return base.map((b, i) => {
+          const lx = b.x + offsets[i].x * w;
+          const ly = b.y + offsets[i].y * h;
+          return {
+            x: cx + lx * cos - ly * sin,
+            y: cy + lx * sin + ly * cos,
+          };
+        });
+      }
+
+      // 双线性插值求网格点
+      function bilerpQuad(corners, u, v) {
+        const [tl, tr, br, bl] = corners;
+        const topX = tl.x + (tr.x - tl.x) * u;
+        const topY = tl.y + (tr.y - tl.y) * u;
+        const botX = bl.x + (br.x - bl.x) * u;
+        const botY = bl.y + (br.y - bl.y) * u;
+        return {
+          x: topX + (botX - topX) * v,
+          y: topY + (botY - topY) * v,
+        };
+      }
+
+      // 将源图三角形 (s0, s1, s2) 仿射贴图到目标三角形 (d0, d1, d2)
+      function drawTexturedTriangle(
+        g,
+        img,
+        s0x,
+        s0y,
+        s1x,
+        s1y,
+        s2x,
+        s2y,
+        d0x,
+        d0y,
+        d1x,
+        d1y,
+        d2x,
+        d2y,
+      ) {
+        const denom = s0x * (s1y - s2y) + s1x * (s2y - s0y) + s2x * (s0y - s1y);
+        if (Math.abs(denom) < 1e-6) return;
+
+        g.save();
+        g.beginPath();
+        g.moveTo(d0x, d0y);
+        g.lineTo(d1x, d1y);
+        g.lineTo(d2x, d2y);
+        g.closePath();
+        g.clip();
+
+        const a =
+          (d0x * (s1y - s2y) + d1x * (s2y - s0y) + d2x * (s0y - s1y)) / denom;
+        const b =
+          (d0y * (s1y - s2y) + d1y * (s2y - s0y) + d2y * (s0y - s1y)) / denom;
+        const c =
+          (d0x * (s2x - s1x) + d1x * (s0x - s2x) + d2x * (s1x - s0x)) / denom;
+        const d =
+          (d0y * (s2x - s1x) + d1y * (s0x - s2x) + d2y * (s1x - s0x)) / denom;
+        const e =
+          (d0x * (s1x * s2y - s2x * s1y) +
+            d1x * (s2x * s0y - s0x * s2y) +
+            d2x * (s0x * s1y - s1x * s0y)) /
+          denom;
+        const f =
+          (d0y * (s1x * s2y - s2x * s1y) +
+            d1y * (s2x * s0y - s0x * s2y) +
+            d2y * (s0x * s1y - s1x * s0y)) /
+          denom;
+
+        g.transform(a, b, c, d, e, f);
+        g.drawImage(img, 0, 0);
+        g.restore();
+      }
+
+      function drawPerspectiveImage(g, img, corners, grid = MESH_GRID) {
+        const iw = img.width;
+        const ih = img.height;
+        const step = 1 / grid;
+
+        for (let row = 0; row < grid; row++) {
+          const v0 = row * step;
+          const v1 = (row + 1) * step;
+          const sy0 = v0 * ih;
+          const sy1 = v1 * ih;
+
+          for (let col = 0; col < grid; col++) {
+            const u0 = col * step;
+            const u1 = (col + 1) * step;
+            const sx0 = u0 * iw;
+            const sx1 = u1 * iw;
+
+            const p00 = bilerpQuad(corners, u0, v0);
+            const p10 = bilerpQuad(corners, u1, v0);
+            const p11 = bilerpQuad(corners, u1, v1);
+            const p01 = bilerpQuad(corners, u0, v1);
+
+            // 两个三角形拼成一个网格单元
+            drawTexturedTriangle(
+              g,
+              img,
+              sx0,
+              sy0,
+              sx1,
+              sy0,
+              sx1,
+              sy1,
+              p00.x,
+              p00.y,
+              p10.x,
+              p10.y,
+              p11.x,
+              p11.y,
+            );
+            drawTexturedTriangle(
+              g,
+              img,
+              sx0,
+              sy0,
+              sx1,
+              sy1,
+              sx0,
+              sy1,
+              p00.x,
+              p00.y,
+              p11.x,
+              p11.y,
+              p01.x,
+              p01.y,
+            );
+          }
+        }
+      }
+
+      function pointInPolygon(px, py, pts) {
+        let inside = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const xi = pts[i].x,
+            yi = pts[i].y;
+          const xj = pts[j].x,
+            yj = pts[j].y;
+          const intersect =
+            yi > py !== yj > py &&
+            px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi;
+          if (intersect) inside = !inside;
+        }
+        return inside;
+      }
+
       function getRulerCanvasMetrics() {
         const scaleX = getCanvasDisplayScale();
         return {
@@ -1341,7 +1689,6 @@
         };
       }
 
-      // 绘制比例参考尺（按屏幕实际显示像素校准，仅用于预览，导出时不调用）
       function drawRuler(g, canvasW, canvasH) {
         if (!ruler.enabled) return;
         const { scaleX, len, h } = getRulerCanvasMetrics();
@@ -1433,7 +1780,7 @@
           const enabledSlots = slots.filter((s) => s.enabled);
 
           for (const slot of enabledSlots) {
-            const { w, h, cx, cy } = getSlotGeometry(
+            const corners = getSlotCorners(
               processed,
               slot,
               target.width,
@@ -1444,24 +1791,53 @@
             g.imageSmoothingEnabled = true;
             g.imageSmoothingQuality = "high";
             g.globalAlpha = slot.opacity / 100;
-            g.translate(cx, cy);
-            g.rotate((slot.rotate * Math.PI) / 180);
-            g.drawImage(processed, -w / 2, -h / 2, w, h);
 
+            if (hasPerspective(slot)) {
+              drawPerspectiveImage(g, processed, corners, MESH_GRID);
+            } else {
+              const { w, h, cx, cy } = getSlotGeometry(
+                processed,
+                slot,
+                target.width,
+                target.height,
+                displayScaleOverride,
+              );
+              g.translate(cx, cy);
+              g.rotate(((slot.rotate || 0) * Math.PI) / 180);
+              g.drawImage(processed, -w / 2, -h / 2, w, h);
+            }
+            g.restore();
+
+            // 选中框 + 4 个可拖拽透视角点手柄
             if (highlightSlotId === slot.id) {
-              g.globalAlpha = 1;
-              const lineW = Math.max(1.5, target.width / 500);
+              const scaleX = getCanvasDisplayScale();
+              const lineW = Math.max(1.5, 1.8 * scaleX);
+              g.save();
               g.strokeStyle = "#00a8ff";
               g.lineWidth = lineW;
               g.setLineDash([lineW * 4, lineW * 3]);
-              g.strokeRect(
-                -w / 2 - lineW,
-                -h / 2 - lineW,
-                w + lineW * 2,
-                h + lineW * 2,
-              );
+              g.beginPath();
+              g.moveTo(corners[0].x, corners[0].y);
+              g.lineTo(corners[1].x, corners[1].y);
+              g.lineTo(corners[2].x, corners[2].y);
+              g.lineTo(corners[3].x, corners[3].y);
+              g.closePath();
+              g.stroke();
+
+              g.setLineDash([]);
+              const r = Math.max(6, 7 * scaleX);
+              for (let i = 0; i < 4; i++) {
+                const pt = corners[i];
+                g.beginPath();
+                g.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+                g.fillStyle = "#10b981";
+                g.fill();
+                g.lineWidth = Math.max(1.5, 2 * scaleX);
+                g.strokeStyle = "#ffffff";
+                g.stroke();
+              }
+              g.restore();
             }
-            g.restore();
           }
         }
 
@@ -1475,7 +1851,6 @@
         if (!productImage) {
           $("exportBtn").disabled = true;
           drawComposite(canvas, null, null, true);
-          // renderSlotList();
           updateSlotListMetaOnly();
           if (logoImages.length) {
             setStatus(
@@ -1488,7 +1863,6 @@
         if (!logoImages.length || !enabledSlots.length) {
           $("exportBtn").disabled = true;
           drawComposite(canvas, null, null, true);
-          // renderSlotList();
           updateSlotListMetaOnly();
           setStatus(
             !logoImages.length
@@ -1506,7 +1880,6 @@
           activeSlot ? activeSlot.id : null,
           true,
         );
-        // renderSlotList();
         updateSlotListMetaOnly();
         $("exportBtn").disabled = false;
         const iw = currentLogo.img.naturalWidth,
@@ -1516,7 +1889,7 @@
         );
       }
 
-      // 拖拽交互（支持拖拽尺子或任意 Logo 点位）
+      // ========== 拖拽交互（角点透视 / 参考尺 / Logo 移动） ==========
       let dragState = null;
       function getCanvasCoords(e) {
         const rect = canvas.getBoundingClientRect();
@@ -1529,7 +1902,36 @@
       canvas.addEventListener("mousedown", (e) => {
         const { px, py } = getCanvasCoords(e);
 
-        // 1. 优先检测是否命中参考尺子
+        // 1. 优先检测当前激活点位的 4 个透视角点手柄
+        if (
+          productImage &&
+          logoImages.length &&
+          slots[activeSlotIndex]?.enabled
+        ) {
+          const currentLogo = logoImages[previewLogoIndex] || logoImages[0];
+          const processed = getProcessedLogo(currentLogo);
+          const slot = slots[activeSlotIndex];
+          const corners = getSlotCorners(
+            processed,
+            slot,
+            canvas.width,
+            canvas.height,
+          );
+          const hitR = Math.max(12, 13 * getCanvasDisplayScale());
+          for (let ci = 0; ci < 4; ci++) {
+            if (Math.hypot(px - corners[ci].x, py - corners[ci].y) <= hitR) {
+              dragState = {
+                type: "corner",
+                slotIdx: activeSlotIndex,
+                cornerIdx: ci,
+              };
+              canvas.classList.add("dragging");
+              return;
+            }
+          }
+        }
+
+        // 2. 检测参考尺子
         if (ruler.enabled) {
           const { scaleX, len, h } = getRulerCanvasMetrics();
           const cx = canvas.width * (ruler.x / 100);
@@ -1550,7 +1952,7 @@
           }
         }
 
-        // 2. 检测是否命中某个 Logo 点位
+        // 3. 检测 Logo 点位多边形
         if (!productImage || !logoImages.length) return;
         const currentLogo = logoImages[previewLogoIndex] || logoImages[0];
         const processed = getProcessedLogo(currentLogo);
@@ -1558,22 +1960,19 @@
         for (let i = slots.length - 1; i >= 0; i--) {
           const slot = slots[i];
           if (!slot.enabled) continue;
-          const { w, h, cx, cy } = getSlotGeometry(
+          const corners = getSlotCorners(
             processed,
             slot,
             canvas.width,
             canvas.height,
           );
-          const rad = (-slot.rotate * Math.PI) / 180;
-          const dx = px - cx,
-            dy = py - cy;
-          const localX = dx * Math.cos(rad) - dy * Math.sin(rad);
-          const localY = dx * Math.sin(rad) + dy * Math.cos(rad);
-          const pad = Math.max(12, canvas.width * 0.015);
-          if (
-            Math.abs(localX) <= w / 2 + pad &&
-            Math.abs(localY) <= h / 2 + pad
-          ) {
+          if (pointInPolygon(px, py, corners)) {
+            const { cx, cy } = getSlotGeometry(
+              processed,
+              slot,
+              canvas.width,
+              canvas.height,
+            );
             activeSlotIndex = i;
             dragState = {
               type: "slot",
@@ -1592,6 +1991,42 @@
       window.addEventListener("mousemove", (e) => {
         if (!dragState) return;
         const { px, py } = getCanvasCoords(e);
+
+        if (dragState.type === "corner") {
+          const slot = slots[dragState.slotIdx];
+          const currentLogo = logoImages[previewLogoIndex] || logoImages[0];
+          if (!slot || !currentLogo) return;
+          const processed = getProcessedLogo(currentLogo);
+          const { w, h, cx, cy } = getSlotGeometry(
+            processed,
+            slot,
+            canvas.width,
+            canvas.height,
+          );
+          const rad = (-(slot.rotate || 0) * Math.PI) / 180;
+          const dx = px - cx,
+            dy = py - cy;
+          const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+          const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+          const base = [
+            { x: -w / 2, y: -h / 2 },
+            { x: w / 2, y: -h / 2 },
+            { x: w / 2, y: h / 2 },
+            { x: -w / 2, y: h / 2 },
+          ][dragState.cornerIdx];
+
+          if (!slot.cornerOffsets) {
+            slot.cornerOffsets = createDefaultCornerOffsets();
+          }
+          slot.cornerOffsets[dragState.cornerIdx] = {
+            x: (lx - base.x) / Math.max(1, w),
+            y: (ly - base.y) / Math.max(1, h),
+          };
+          updateSlotListMetaOnly();
+          refresh();
+          return;
+        }
+
         const newCx = Math.max(
           0,
           Math.min(canvas.width, px - dragState.offsetX),
@@ -1611,7 +2046,8 @@
           slot.x = +((newCx / canvas.width) * 100).toFixed(1);
           slot.y = +((newCy / canvas.height) * 100).toFixed(1);
           slot.position = "custom";
-          renderSlotList();
+          syncControlsFromActiveSlot();
+          updateSlotListMetaOnly();
           refresh();
         }
       });
@@ -1623,13 +2059,234 @@
         }
       });
 
-      // 窗口尺寸变化时重绘，确保尺子与点位换算同步刷新
       window.addEventListener("resize", () => {
         updateSlotListMetaOnly();
         refresh();
       });
 
-      // 批量导出 ZIP（锁定当前预览的显示缩放倍率，确保与屏幕校准一致且不绘制尺子/虚线框）
+      // ========== Logo 保护区框选/涂抹编辑 ==========
+      const protectModal = $("protectModal");
+      const protectCanvas = $("protectCanvas");
+      const protectCtx = protectCanvas.getContext("2d");
+      let protectPreviewAfterRemove = true;
+      let protectTool = "brush";
+      let protectDraft = null;
+
+      function setProtectTool(tool) {
+        protectTool = tool;
+        for (const id of ["toolBrushBtn", "toolEllipseBtn", "toolRectBtn"]) {
+          const btn = $(id);
+          btn.classList.toggle("secondary", btn.dataset.tool !== tool);
+        }
+      }
+
+      $("toolBrushBtn").addEventListener("click", () =>
+        setProtectTool("brush"),
+      );
+      $("toolEllipseBtn").addEventListener("click", () =>
+        setProtectTool("ellipse"),
+      );
+      $("toolRectBtn").addEventListener("click", () => setProtectTool("rect"));
+      $("protectBrushSize").addEventListener("input", () => {
+        $("protectBrushVal").textContent = $("protectBrushSize").value;
+      });
+
+      function drawProtectEditor() {
+        const logo = logoImages[previewLogoIndex];
+        if (!logo) return;
+        const img = logo.img;
+        protectCanvas.width = img.naturalWidth;
+        protectCanvas.height = img.naturalHeight;
+        protectCtx.clearRect(0, 0, protectCanvas.width, protectCanvas.height);
+
+        protectCtx.drawImage(
+          protectPreviewAfterRemove ? getProcessedLogo(logo) : img,
+          0,
+          0,
+        );
+
+        const shapes = logo.protectShapes || [];
+        const overlay = document.createElement("canvas");
+        overlay.width = protectCanvas.width;
+        overlay.height = protectCanvas.height;
+        const og = overlay.getContext("2d");
+        for (const s of shapes) renderProtectShapeToCtx(og, s);
+        if (protectDraft) renderProtectShapeToCtx(og, protectDraft);
+
+        protectCtx.save();
+        protectCtx.globalAlpha = 0.28;
+        protectCtx.drawImage(overlay, 0, 0);
+        protectCtx.restore();
+
+        if (protectDraft && protectDraft.type !== "brush") {
+          protectCtx.save();
+          protectCtx.strokeStyle = "#10b981";
+          protectCtx.lineWidth = Math.max(1.5, protectCanvas.width / 220);
+          protectCtx.setLineDash([6, 4]);
+          if (protectDraft.type === "rect") {
+            protectCtx.strokeRect(
+              protectDraft.x,
+              protectDraft.y,
+              protectDraft.w,
+              protectDraft.h,
+            );
+          } else {
+            protectCtx.beginPath();
+            protectCtx.ellipse(
+              protectDraft.x + protectDraft.w / 2,
+              protectDraft.y + protectDraft.h / 2,
+              Math.max(0.5, protectDraft.w / 2),
+              Math.max(0.5, protectDraft.h / 2),
+              0,
+              0,
+              Math.PI * 2,
+            );
+            protectCtx.stroke();
+          }
+          protectCtx.restore();
+        }
+
+        $("protectModalInfo").textContent =
+          `当前已绘制 ${shapes.length} 个保护区域（原图 ${img.naturalWidth}×${img.naturalHeight}px）`;
+        $("toggleProtectPreviewBtn").textContent = protectPreviewAfterRemove
+          ? "切换：原图对照"
+          : "切换：去色后预览";
+      }
+
+      function getProtectCoords(e) {
+        const rect = protectCanvas.getBoundingClientRect();
+        return {
+          x: Math.max(
+            0,
+            Math.min(
+              protectCanvas.width,
+              (e.clientX - rect.left) * (protectCanvas.width / rect.width),
+            ),
+          ),
+          y: Math.max(
+            0,
+            Math.min(
+              protectCanvas.height,
+              (e.clientY - rect.top) * (protectCanvas.height / rect.height),
+            ),
+          ),
+        };
+      }
+
+      $("openProtectBtn").addEventListener("click", () => {
+        const logo = logoImages[previewLogoIndex];
+        if (!logo) return;
+        $("protectTitle").textContent = `设置 Logo 保护区：${logo.name}`;
+        protectModal.classList.add("open");
+        drawProtectEditor();
+      });
+
+      $("closeProtectBtn").addEventListener("click", () => {
+        protectModal.classList.remove("open");
+        protectDraft = null;
+        renderLogoChips();
+        refresh();
+      });
+
+      protectModal.addEventListener("click", (e) => {
+        if (e.target === protectModal) {
+          $("closeProtectBtn").click();
+        }
+      });
+
+      $("toggleProtectPreviewBtn").addEventListener("click", () => {
+        protectPreviewAfterRemove = !protectPreviewAfterRemove;
+        drawProtectEditor();
+      });
+
+      $("undoProtectBtn").addEventListener("click", () => {
+        const logo = logoImages[previewLogoIndex];
+        if (!logo || !logo.protectShapes.length) return;
+        logo.protectShapes.pop();
+        logo.cachedKey = null;
+        drawProtectEditor();
+        renderLogoChips();
+        refresh();
+      });
+
+      $("clearProtectBtn").addEventListener("click", () => {
+        const logo = logoImages[previewLogoIndex];
+        if (!logo) return;
+        logo.protectShapes = [];
+        logo.cachedKey = null;
+        drawProtectEditor();
+        renderLogoChips();
+        refresh();
+      });
+
+      protectCanvas.addEventListener("mousedown", (e) => {
+        const p = getProtectCoords(e);
+        const size = +$("protectBrushSize").value || 22;
+        if (protectTool === "brush") {
+          protectDraft = { type: "brush", size, points: [p] };
+        } else {
+          protectDraft = {
+            type: protectTool,
+            startX: p.x,
+            startY: p.y,
+            x: p.x,
+            y: p.y,
+            w: 0,
+            h: 0,
+          };
+        }
+        drawProtectEditor();
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (!protectDraft) return;
+        const p = getProtectCoords(e);
+        if (protectDraft.type === "brush") {
+          const last = protectDraft.points[protectDraft.points.length - 1];
+          if (Math.hypot(p.x - last.x, p.y - last.y) >= 2) {
+            protectDraft.points.push(p);
+          }
+        } else {
+          protectDraft.x = Math.min(protectDraft.startX, p.x);
+          protectDraft.y = Math.min(protectDraft.startY, p.y);
+          protectDraft.w = Math.abs(p.x - protectDraft.startX);
+          protectDraft.h = Math.abs(p.y - protectDraft.startY);
+        }
+        drawProtectEditor();
+      });
+
+      window.addEventListener("mouseup", () => {
+        if (!protectDraft) return;
+        const logo = logoImages[previewLogoIndex];
+        if (logo) {
+          if (protectDraft.type === "brush") {
+            logo.protectShapes.push({
+              type: "brush",
+              size: protectDraft.size,
+              points: protectDraft.points.map((pt) => ({
+                x: Math.round(pt.x),
+                y: Math.round(pt.y),
+              })),
+            });
+            logo.cachedKey = null;
+          } else if (protectDraft.w >= 2 && protectDraft.h >= 2) {
+            logo.protectShapes.push({
+              type: protectDraft.type,
+              x: Math.round(protectDraft.x),
+              y: Math.round(protectDraft.y),
+              w: Math.round(protectDraft.w),
+              h: Math.round(protectDraft.h),
+            });
+            logo.cachedKey = null;
+          }
+        }
+        protectDraft = null;
+        drawProtectEditor();
+        renderLogoChips();
+        refresh();
+      });
+
+      // 批量导出 ZIP
       $("exportBtn").onclick = async () => {
         if (!window.JSZip) {
           setStatus("ZIP 组件加载失败，请检查网络后刷新页面。");
@@ -1655,7 +2312,7 @@
         const a = document.createElement("a"),
           url = URL.createObjectURL(blob);
         a.href = url;
-        a.download = "商品Logo多点位批量合成结果.zip";
+        a.download = getDefaultZipFileName();
         a.click();
         URL.revokeObjectURL(url);
         setStatus(
