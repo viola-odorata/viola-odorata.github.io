@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>图片像素批量修改工具</title>
+    <!-- 引入 JSZip 用于前端打包下载 ZIP -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
     <style>
       * {
         box-sizing: border-box;
@@ -41,7 +43,8 @@
       }
 
       .upload {
-        /* border: 2px dashed #cbd0dc; */
+        display: block;
+        border: 2px dashed #cbd0dc;
         border-radius: 10px;
         padding: 40px 20px;
         text-align: center;
@@ -79,6 +82,11 @@
         font-size: 14px;
       }
 
+      button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
       .primary {
         background: #4777ed;
         color: white;
@@ -89,7 +97,7 @@
         color: #333;
       }
 
-      button:hover {
+      button:hover:not(:disabled) {
         opacity: 0.85;
       }
 
@@ -138,6 +146,7 @@
         font-size: 12px;
         margin: 10px 0;
         line-height: 1.8;
+        white-space: pre-line; /* 让 \n 正常换行 */
       }
 
       .item button {
@@ -169,12 +178,14 @@
   <body>
     <div class="container">
       <h2>图片像素修改工具</h2>
-      <div class="description">输入目标宽度，自动等比例调整图片尺寸。</div>
+      <div class="description">
+        输入目标宽度，自动等比例调整图片尺寸，支持一键打包下载 ZIP。
+      </div>
 
       <div class="panel">
         <label class="upload" id="uploadArea">
           <div style="font-size: 36px">📁</div>
-          <p>支持 JPG、PNG、WEBP 等格式，可批量上传</p>
+          <p>支持 JPG、PNG、WEBP 等格式，可批量上传或拖拽至此</p>
           <input type="file" id="fileInput" accept="image/*" multiple hidden />
         </label>
 
@@ -188,7 +199,7 @@
             max="10000"
           />
           <button class="primary" id="convertBtn">开始修改</button>
-          <button class="secondary" id="downloadAllBtn">全部下载</button>
+          <button class="secondary" id="downloadAllBtn">打包下载 ZIP</button>
           <button class="secondary" id="clearBtn">清空</button>
         </div>
       </div>
@@ -213,14 +224,11 @@
       const targetWidth = document.getElementById("targetWidth");
       const list = document.getElementById("list");
       const count = document.getElementById("count");
+      const downloadAllBtn = document.getElementById("downloadAllBtn");
 
       let images = [];
 
-      // 上传图片
-      uploadArea.addEventListener("click", () => {
-        fileInput.click();
-      });
-
+      // 阻止 label 点击时重复触发 input
       fileInput.addEventListener("change", (event) => {
         addFiles(event.target.files);
         fileInput.value = "";
@@ -294,7 +302,6 @@
           canvas.height = height;
 
           const ctx = canvas.getContext("2d");
-
           ctx.drawImage(item.img, 0, 0, width, height);
 
           const type =
@@ -315,6 +322,29 @@
         render();
       }
 
+      // 获取输出文件名（避免重名时在 ZIP 中被覆盖）
+      function getOutputFilename(item, usedNames = null) {
+        const ext =
+          item.blob.type === "image/png"
+            ? ".png"
+            : item.blob.type === "image/webp"
+              ? ".webp"
+              : ".jpg";
+        const baseName = item.file.name.replace(/\.[^.]+$/, "");
+        let fileName = `${baseName}_${item.outputWidth}x${item.outputHeight}${ext}`;
+
+        if (usedNames) {
+          let counter = 1;
+          while (usedNames.has(fileName)) {
+            fileName = `${baseName}_${item.outputWidth}x${item.outputHeight}_${counter}${ext}`;
+            counter++;
+          }
+          usedNames.add(fileName);
+        }
+
+        return fileName;
+      }
+
       // 渲染图片列表
       function render() {
         count.textContent = `${images.length} 张图片`;
@@ -326,7 +356,7 @@
 
         list.innerHTML = "";
 
-        images.forEach((item, index) => {
+        images.forEach((item) => {
           const card = document.createElement("div");
           card.className = "item";
 
@@ -350,7 +380,6 @@
 
           const size = document.createElement("div");
           size.className = "size";
-
           size.textContent =
             `原始：${item.originalWidth} × ${item.originalHeight}` +
             (item.blob
@@ -359,7 +388,7 @@
 
           const button = document.createElement("button");
           button.className = "primary";
-          button.textContent = item.blob ? "下载图片" : "尚未处理";
+          button.textContent = item.blob ? "下载单张" : "尚未处理";
           button.disabled = !item.blob;
 
           button.addEventListener("click", () => {
@@ -376,40 +405,60 @@
       function download(item) {
         if (!item.blob) return;
 
-        const ext =
-          item.blob.type === "image/png"
-            ? ".png"
-            : item.blob.type === "image/webp"
-              ? ".webp"
-              : ".jpg";
-
-        const name = item.file.name.replace(/\.[^.]+$/, "");
-
         const link = document.createElement("a");
         const url = URL.createObjectURL(item.blob);
 
         link.href = url;
-        link.download = `${name}_${item.outputWidth}x${item.outputHeight}${ext}`;
+        link.download = getOutputFilename(item);
         link.click();
 
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
 
-      // 全部下载
-      document
-        .getElementById("downloadAllBtn")
-        .addEventListener("click", () => {
-          const converted = images.filter((item) => item.blob);
+      // 打包下载 ZIP
+      downloadAllBtn.addEventListener("click", async () => {
+        const converted = images.filter((item) => item.blob);
 
-          if (!converted.length) {
-            alert("请先修改图片");
-            return;
-          }
+        if (!converted.length) {
+          alert("请先点击「开始修改」处理图片");
+          return;
+        }
 
-          converted.forEach((item, index) => {
-            setTimeout(() => download(item), index * 300);
+        if (typeof JSZip === "undefined") {
+          alert("ZIP 打包组件加载失败，请检查网络连接后刷新页面重试。");
+          return;
+        }
+
+        const originalText = downloadAllBtn.textContent;
+        downloadAllBtn.textContent = "正在打包...";
+        downloadAllBtn.disabled = true;
+
+        try {
+          const zip = new JSZip();
+          const usedNames = new Set();
+
+          converted.forEach((item) => {
+            const fileName = getOutputFilename(item, usedNames);
+            zip.file(fileName, item.blob);
           });
-        });
+
+          const zipBlob = await zip.generateAsync({ type: "blob" });
+
+          const link = document.createElement("a");
+          const url = URL.createObjectURL(zipBlob);
+          link.href = url;
+          link.download = `${targetWidth.value}x${targetWidth.value}.zip`;
+          link.click();
+
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } catch (err) {
+          console.error(err);
+          alert("打包 ZIP 失败，请重试");
+        } finally {
+          downloadAllBtn.textContent = originalText;
+          downloadAllBtn.disabled = false;
+        }
+      });
 
       document.getElementById("convertBtn").addEventListener("click", convert);
 

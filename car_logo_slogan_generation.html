@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>车标主图批量生成工具</title>
+    <style>
+      :root {
+        --bg: #f4f5f7;
+        --panel: #fff;
+        --text: #20242b;
+        --muted: #727985;
+        --line: #e7e9ee;
+        --accent: #e51e26;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.55 system-ui,
+          -apple-system,
+          "Microsoft YaHei",
+          sans-serif;
+      }
+
+      h1 {
+        margin: 0px 0 10px;
+      }
+
+      main {
+        max-width: 1400px;
+        margin: 22px auto;
+        padding: 0 18px;
+        /* display: grid; */
+        /* grid-template-columns: minmax(310px, 390px) minmax(0, 1fr); */
+        display: flex;
+        align-items: flex-start;
+        gap: 18px;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 18px;
+        box-shadow: 0 3px 14px #17203308;
+      }
+      h2 {
+        font-size: 16px;
+        margin: 0 0 14px;
+      }
+      .field {
+        margin: 13px 0;
+      }
+      .field label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+      input[type="text"],
+      input[type="number"],
+      select {
+        width: 100%;
+        height: 38px;
+        border: 1px solid #d8dce3;
+        border-radius: 7px;
+        padding: 0 10px;
+        background: #fff;
+        color: #222;
+        font: inherit;
+      }
+      input[type="file"] {
+        width: 100%;
+        font-size: 13px;
+      }
+      small,
+      .hint {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .grid2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .colorrow {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .colorrow input {
+        width: 42px;
+        height: 34px;
+        padding: 2px;
+        border: 1px solid #ddd;
+        background: #fff;
+        border-radius: 6px;
+      }
+      button {
+        border: 0;
+        border-radius: 8px;
+        padding: 10px 14px;
+        font: inherit;
+        font-weight: 650;
+        cursor: pointer;
+      }
+      .primary {
+        background: var(--accent);
+        color: #fff;
+      }
+      .secondary {
+        background: #eef0f4;
+        color: #292d35;
+      }
+      .primary:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 16px;
+      }
+      .preview-wrap {
+        background: #111;
+        border-radius: 9px;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 360px;
+      }
+      canvas {
+        display: block;
+        width: min(100%, 760px);
+        height: auto;
+        max-height: 75vh;
+        object-fit: contain;
+        cursor: grab;
+        touch-action: none;
+      }
+      canvas.dragging {
+        cursor: grabbing;
+      }
+
+      .preview {
+        position: sticky;
+        top: 22px;
+        height: auto;
+      }
+
+      .preview-meta {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .filelist {
+        margin-top: 9px;
+        display: grid;
+        gap: 6px;
+        max-height: 150px;
+        overflow: auto;
+      }
+      .fileitem {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 7px 9px;
+        background: #f6f7f9;
+        border-radius: 6px;
+        font-size: 12px;
+      }
+      .fileitem span:last-child {
+        color: #667080;
+      }
+      .section {
+        border-top: 1px solid var(--line);
+        margin-top: 17px;
+        padding-top: 15px;
+      }
+      .checkbox {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 500 !important;
+      }
+      .checkbox input {
+        width: 16px;
+        height: 16px;
+      }
+      .status {
+        margin-top: 10px;
+        color: #247647;
+        font-size: 12px;
+        min-height: 18px;
+      }
+      @media (max-width: 850px) {
+        main {
+          grid-template-columns: 1fr;
+        }
+        .preview-wrap {
+          min-height: 250px;
+        }
+        canvas {
+          max-height: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <section class="panel">
+        <h1>车型适配文字批量制作工具</h1>
+        <h2>1. 图片素材</h2>
+        <div class="field">
+          <label>上传待处理图片（支持多选）</label
+          ><input
+            id="sourceUpload"
+            type="file"
+            accept="image/*"
+            multiple
+          /><small
+            >每张上传图片都会作为自己的底图进行处理。按文件名第一个下划线前的内容提取车型，例如「大众_延长器.webp」→「大众」。</small
+          >
+        </div>
+        <div id="fileList" class="filelist"></div>
+
+        <div class="section">
+          <h2>2. 文案设置</h2>
+          <div class="field">
+            <label>文案模板</label
+            ><input id="template" type="text" value="" /><small
+              >使用 {车型}
+              作为替换标记，可放在任意位置。例：适用于{车型}车型、{车型}专用、适配{车型}全系车型。</small
+            >
+          </div>
+          <div class="field">
+            <label>装饰样式</label
+            ><select id="decoration">
+              <option value="underline">短下划线</option>
+              <option value="pill">圆角底框（白字）</option>
+              <option value="none">不添加装饰</option>
+            </select>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label>文字字号（px）</label
+              ><input
+                id="fontSize"
+                type="number"
+                min="12"
+                max="180"
+                value="68"
+              />
+            </div>
+            <div class="field">
+              <label>文字粗细</label
+              ><select id="fontWeight">
+                <option value="700">粗体</option>
+                <option value="600">半粗</option>
+                <option value="400">常规</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>文字 X 位置（px）</label
+              ><input id="posX" type="number" value="50" />
+            </div>
+            <div class="field">
+              <label>文字 Y 位置（基线 px）</label
+              ><input id="posY" type="number" value="405" />
+            </div>
+            <div class="field">
+              <label>装饰宽度（px）</label
+              ><input
+                id="decoWidth"
+                type="number"
+                min="10"
+                max="1000"
+                value="90"
+              />
+            </div>
+            <div class="field">
+              <label>装饰与文字间距（px）</label
+              ><input id="decoGap" type="number" min="0" max="100" value="18" />
+            </div>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label>文字颜色</label>
+              <div class="colorrow">
+                <input id="textColor" type="color" value="#ffffff" /><small
+                  >文字颜色</small
+                >
+              </div>
+            </div>
+            <div class="field">
+              <label>装饰颜色</label>
+              <div class="colorrow">
+                <input id="decoColor" type="color" value="#ed1c24" /><small
+                  >线条 / 底框</small
+                >
+              </div>
+            </div>
+          </div>
+          <label class="checkbox"
+            ><input
+              id="shadow"
+              type="checkbox"
+              checked
+            />文字添加轻微阴影</label
+          >
+        </div>
+        <div class="actions">
+          <button class="primary" id="downloadOne">下载当前图片</button>
+          <button class="secondary" id="downloadAll">批量导出 ZIP</button>
+        </div>
+        <div class="status" id="status"></div>
+      </section>
+
+      <section class="panel preview">
+        <h2>3. 效果预览</h2>
+        <div class="preview-wrap">
+          <canvas id="canvas" width="1280" height="1280"></canvas>
+        </div>
+        <div class="preview-meta">
+          <span id="previewName">大众_延长器.webp</span
+          ><span id="canvasSize">1280 × 1280</span>
+        </div>
+        <div class="field">
+          <label>选择预览车型</label
+          ><select id="previewSelect"></select>
+        </div>
+        <p class="hint">
+          每张上传图片都直接作为处理底图。在预览图上按住文字区域即可拖动；导出保留每张图片的原始分辨率。
+        </p>
+      </section>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <script>
+      const canvas = document.getElementById("canvas");
+      const ctx = canvas.getContext("2d");
+      let sources = [];
+      let currentIndex = 0;
+
+      function loadImage(src) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = src;
+        });
+      }
+      function filenameOf(file) {
+        return file.name || "图片";
+      }
+      function modelFromName(name) {
+        const stem = name.replace(/\.[^.]+$/, "");
+        const index = stem.indexOf("_");
+        return (index >= 0 ? stem.slice(0, index) : stem).trim() || stem;
+      }
+      function getSettings() {
+        return {
+          template: document.getElementById("template").value,
+          decoration: document.getElementById("decoration").value,
+          fontSize: Math.max(
+            12,
+            Number(document.getElementById("fontSize").value) || 68,
+          ),
+          fontWeight: document.getElementById("fontWeight").value,
+          x: Number(document.getElementById("posX").value) || 0,
+          y: Number(document.getElementById("posY").value) || 0,
+          decoWidth: Math.max(
+            10,
+            Number(document.getElementById("decoWidth").value) || 90,
+          ),
+          decoGap: Math.max(
+            0,
+            Number(document.getElementById("decoGap").value) || 0,
+          ),
+          textColor: document.getElementById("textColor").value,
+          decoColor: document.getElementById("decoColor").value,
+          shadow: document.getElementById("shadow").checked,
+        };
+      }
+      function draw(item, targetCanvas = canvas) {
+        const c = targetCanvas,
+          g = c.getContext("2d"),
+          s = getSettings();
+        const sourceImage = item && item.image;
+        if (!sourceImage || !sourceImage.naturalWidth) {
+          c.width = 1280;
+          c.height = 720;
+          g.clearRect(0, 0, c.width, c.height);
+          g.fillStyle = "#24272d";
+          g.fillRect(0, 0, c.width, c.height);
+          g.fillStyle = "#c7cbd2";
+          g.font = "28px sans-serif";
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          g.fillText("请先上传待处理图片", c.width / 2, c.height / 2);
+          return;
+        }
+        c.width = sourceImage.naturalWidth;
+        c.height = sourceImage.naturalHeight;
+        g.drawImage(sourceImage, 0, 0, c.width, c.height);
+        const text = s.template.replace(/\{车型\}/g, item.model || "");
+        if (!text.trim()) return;
+        g.save();
+        g.font = `${s.fontWeight} ${s.fontSize}px "Microsoft YaHei","Noto Sans CJK SC",sans-serif`;
+        g.textBaseline = "alphabetic";
+        g.textAlign = "left";
+        if (s.shadow) {
+          g.shadowColor = "rgba(0,0,0,.35)";
+          g.shadowBlur = 3;
+          g.shadowOffsetX = 1;
+          g.shadowOffsetY = 2;
+        }
+        const metrics = g.measureText(text);
+        const textWidth = metrics.width;
+        const ascent = metrics.actualBoundingBoxAscent || s.fontSize * 0.8;
+        const descent = metrics.actualBoundingBoxDescent || s.fontSize * 0.2;
+        const x = s.x,
+          y = s.y;
+        if (s.decoration === "pill") {
+          const padX = 20,
+            padY = 12;
+          const h = ascent + descent + padY * 2,
+            w = textWidth + padX * 2,
+            top = y - ascent - padY;
+          g.shadowColor = "transparent";
+          g.shadowBlur = 0;
+          g.shadowOffsetX = 0;
+          g.shadowOffsetY = 0;
+          g.fillStyle = s.decoColor;
+          roundRect(g, x, top, w, h, Math.min(18, h / 2));
+          g.fill();
+          g.fillStyle = s.textColor;
+          const centeredX = x + (w - textWidth) / 2;
+          const centeredBaseline = top + (h - (ascent + descent)) / 2 + ascent;
+          g.textAlign = "left";
+          g.fillText(text, centeredX, centeredBaseline);
+        } else {
+          g.fillStyle = s.textColor;
+          g.fillText(text, x, y);
+          if (s.decoration === "underline") {
+            const lineY = y + Math.max(12, descent + s.decoGap);
+            g.shadowColor = "transparent";
+            g.shadowBlur = 0;
+            g.shadowOffsetX = 0;
+            g.shadowOffsetY = 0;
+            g.fillStyle = s.decoColor;
+            g.fillRect(
+              x,
+              lineY,
+              s.decoWidth,
+              Math.max(5, Math.round(s.fontSize * 0.1)),
+            );
+          } else if (s.decoration === "outline") {
+            const pad = 18,
+              h = ascent + descent + 20;
+            g.shadowColor = "transparent";
+            g.shadowBlur = 0;
+            g.shadowOffsetX = 0;
+            g.shadowOffsetY = 0;
+            g.strokeStyle = s.decoColor;
+            g.lineWidth = Math.max(5, s.fontSize * 0.07);
+            g.beginPath();
+            g.ellipse(
+              x + textWidth / 2,
+              y - (ascent - descent) / 2,
+              textWidth / 2 + pad,
+              h / 2,
+              0,
+              0,
+              Math.PI * 2,
+            );
+            g.stroke();
+          }
+        }
+        g.restore();
+      }
+      function roundRect(g, x, y, w, h, r) {
+        g.beginPath();
+        g.moveTo(x + r, y);
+        g.arcTo(x + w, y, x + w, y + h, r);
+        g.arcTo(x + w, y + h, x, y + h, r);
+        g.arcTo(x, y + h, x, y, r);
+        g.arcTo(x, y, x + w, y, r);
+        g.closePath();
+      }
+      function refresh() {
+        const item = sources[currentIndex] || null;
+        draw(item);
+        document.getElementById("previewName").textContent = item
+          ? item.name + " → " + item.model
+          : "尚未选择车型图片";
+        document.getElementById("canvasSize").textContent =
+          canvas.width + " × " + canvas.height;
+      }
+      function refreshList() {
+        const list = document.getElementById("fileList"),
+          select = document.getElementById("previewSelect");
+        list.innerHTML = "";
+        select.innerHTML = "";
+        sources.forEach((item, i) => {
+          const row = document.createElement("div");
+          row.className = "fileitem";
+          const a = document.createElement("span");
+          a.textContent = item.name;
+          const b = document.createElement("span");
+          b.textContent = "车型：" + item.model;
+          row.append(a, b);
+          list.append(row);
+          const option = document.createElement("option");
+          option.value = i;
+          option.textContent = item.model + "（" + item.name + "）";
+          select.append(option);
+        });
+        select.value = String(currentIndex);
+        refresh();
+      }
+      function blobFromCanvas(c) {
+        return new Promise((resolve) => c.toBlob(resolve, "image/png"));
+      }
+      async function downloadCurrent() {
+        if (!sources.length) return;
+        const item = sources[currentIndex],
+          out = document.createElement("canvas");
+        draw(item, out);
+        const blob = await blobFromCanvas(out);
+        saveBlob(blob, safeName(item.model) + "_车型适配.png");
+      }
+      function safeName(s) {
+        return String(s).replace(/[\\/:*?"<>|]/g, "_");
+      }
+      function saveBlob(blob, name) {
+        const url = URL.createObjectURL(blob),
+          a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+      async function downloadAll() {
+        if (!sources.length) {
+          setStatus("请先添加待处理图片。", true);
+          return;
+        }
+        if (!window.JSZip) {
+          setStatus("ZIP 组件加载失败，请检查网络后刷新页面。", true);
+          return;
+        }
+        const zip = new JSZip(),
+          out = document.createElement("canvas");
+        setStatus("正在生成图片，请稍候……");
+        for (const item of sources) {
+          draw(item, out);
+          const blob = await blobFromCanvas(out);
+          zip.file(safeName(item.model) + "_车型适配.png", blob);
+        }
+        const zipBlob = await zip.generateAsync({ type: "blob" });
+        saveBlob(zipBlob, "车型适配图片.zip");
+        setStatus("已完成：共导出 " + sources.length + " 张图片。");
+      }
+
+      let draggingText = false;
+      let dragStart = null;
+      function getCanvasPoint(event) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: (event.clientX - rect.left) * (canvas.width / rect.width),
+          y: (event.clientY - rect.top) * (canvas.height / rect.height),
+        };
+      }
+      function textHitTest(point) {
+        const item = sources[currentIndex];
+        const s = getSettings();
+        if (
+          !item ||
+          !s.template.trim() ||
+          !item.image ||
+          !item.image.naturalWidth
+        )
+          return false;
+        const text = s.template.replace(/\{车型\}/g, item.model);
+        const g = canvas.getContext("2d");
+        g.save();
+        g.font = `${s.fontWeight} ${s.fontSize}px "Microsoft YaHei","Noto Sans CJK SC",sans-serif`;
+        const width = g.measureText(text).width;
+        const ascent = s.fontSize * 0.9,
+          descent = s.fontSize * 0.25;
+        g.restore();
+        const left = s.x - 24,
+          right = s.x + width + 24;
+        const top = s.y - ascent - 24,
+          bottom = s.y + descent + 42;
+        return (
+          point.x >= left &&
+          point.x <= right &&
+          point.y >= top &&
+          point.y <= bottom
+        );
+      }
+      canvas.addEventListener("pointerdown", (event) => {
+        const point = getCanvasPoint(event);
+        if (!textHitTest(point)) return;
+        draggingText = true;
+        canvas.classList.add("dragging");
+        canvas.setPointerCapture(event.pointerId);
+        dragStart = {
+          point,
+          x: Number(document.getElementById("posX").value) || 0,
+          y: Number(document.getElementById("posY").value) || 0,
+        };
+        event.preventDefault();
+      });
+      canvas.addEventListener("pointermove", (event) => {
+        if (!draggingText || !dragStart) return;
+        const point = getCanvasPoint(event);
+        const x = Math.round(dragStart.x + point.x - dragStart.point.x);
+        const y = Math.round(dragStart.y + point.y - dragStart.point.y);
+        document.getElementById("posX").value = x;
+        document.getElementById("posY").value = y;
+        refresh();
+      });
+      function stopDragging() {
+        draggingText = false;
+        dragStart = null;
+        canvas.classList.remove("dragging");
+      }
+      canvas.addEventListener("pointerup", stopDragging);
+      canvas.addEventListener("pointercancel", stopDragging);
+
+      function setStatus(msg, error = false) {
+        const el = document.getElementById("status");
+        el.textContent = msg;
+        el.style.color = error ? "#c62828" : "#247647";
+      }
+
+      document
+        .getElementById("sourceUpload")
+        .addEventListener("change", async (e) => {
+          const files = [...e.target.files].filter((f) =>
+            f.type.startsWith("image/"),
+          );
+          sources = [];
+          for (const file of files) {
+            const src = URL.createObjectURL(file);
+            const image = await loadImage(src);
+            sources.push({
+              name: filenameOf(file),
+              model: modelFromName(file.name),
+              src,
+              image,
+            });
+          }
+          currentIndex = 0;
+          refreshList();
+          setStatus(
+            "已载入 " +
+              sources.length +
+              " 张图片；每张图片将以自身原图为底图处理。",
+          );
+        });
+      document
+        .getElementById("previewSelect")
+        .addEventListener("change", (e) => {
+          currentIndex = Number(e.target.value);
+          refresh();
+        });
+      [
+        "template",
+        "decoration",
+        "fontSize",
+        "fontWeight",
+        "posX",
+        "posY",
+        "decoWidth",
+        "decoGap",
+        "textColor",
+        "decoColor",
+        "shadow",
+      ].forEach((id) => {
+        document.getElementById(id).addEventListener("input", refresh);
+        document.getElementById(id).addEventListener("change", refresh);
+      });
+      document
+        .getElementById("downloadOne")
+        .addEventListener("click", downloadCurrent);
+      document
+        .getElementById("downloadAll")
+        .addEventListener("click", downloadAll);
+
+      (function init() {
+        refreshList();
+        refresh();
+        setStatus("请上传需要添加车型文字的图片。");
+      })();
+    </script>
+  </body>
+</html>
