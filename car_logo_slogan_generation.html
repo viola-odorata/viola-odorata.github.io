@@ -251,6 +251,20 @@
           </div>
           <div class="grid2">
             <div class="field">
+              <label>文字对齐方式</label>
+              <select id="textAlign">
+                <option value="left">左对齐</option>
+                <option value="center">水平居中</option>
+                <option value="right">右对齐</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>导出文件名后缀</label>
+              <input id="filenameSuffix" type="text" value="主图" />
+            </div>
+          </div>
+          <div class="grid2">
+            <div class="field">
               <label>文字字号（px）</label
               ><input
                 id="fontSize"
@@ -269,11 +283,11 @@
               </select>
             </div>
             <div class="field">
-              <label>文字 X 位置（px）</label
+              <label>文字对齐定位点 X（px）</label
               ><input id="posX" type="number" value="50" />
             </div>
             <div class="field">
-              <label>文字 Y 位置（基线 px）</label
+              <label>文字基线 Y（px）</label
               ><input id="posY" type="number" value="405" />
             </div>
             <div class="field">
@@ -289,6 +303,14 @@
             <div class="field">
               <label>装饰与文字间距（px）</label
               ><input id="decoGap" type="number" min="0" max="100" value="18" />
+            </div>
+            <div class="field">
+              <label>圆角底框左右内边距（px）</label>
+              <input id="pillPadX" type="number" min="0" max="200" value="20" />
+            </div>
+            <div class="field">
+              <label>圆角底框上下内边距（px）</label>
+              <input id="pillPadY" type="number" min="0" max="200" value="12" />
             </div>
           </div>
           <div class="grid2">
@@ -385,15 +407,31 @@
             0,
             Number(document.getElementById("decoGap").value) || 0,
           ),
+          textAlign: document.getElementById("textAlign").value,
+          pillPadX: Math.max(0, Number(document.getElementById("pillPadX").value) || 0),
+          pillPadY: Math.max(0, Number(document.getElementById("pillPadY").value) || 0),
+          filenameSuffix: document.getElementById("filenameSuffix").value.trim(),
           textColor: document.getElementById("textColor").value,
           decoColor: document.getElementById("decoColor").value,
           shadow: document.getElementById("shadow").checked,
         };
       }
+      function getTextLayout(g, text, s) {
+        g.font = `${s.fontWeight} ${s.fontSize}px "Microsoft YaHei","Noto Sans CJK SC",sans-serif`;
+        const metrics = g.measureText(text);
+        const width = metrics.width;
+        const ascent = metrics.actualBoundingBoxAscent || s.fontSize * 0.8;
+        const descent = metrics.actualBoundingBoxDescent || s.fontSize * 0.2;
+        let left = s.x;
+        if (s.textAlign === "center") left = s.x - width / 2;
+        if (s.textAlign === "right") left = s.x - width;
+        return { width, ascent, descent, left };
+      }
+
       function draw(item, targetCanvas = canvas) {
-        const c = targetCanvas,
-          g = c.getContext("2d"),
-          s = getSettings();
+        const c = targetCanvas;
+        const g = c.getContext("2d");
+        const s = getSettings();
         const sourceImage = item && item.image;
         if (!sourceImage || !sourceImage.naturalWidth) {
           c.width = 1280;
@@ -413,76 +451,49 @@
         g.drawImage(sourceImage, 0, 0, c.width, c.height);
         const text = s.template.replace(/\{车型\}/g, item.model || "");
         if (!text.trim()) return;
+
         g.save();
-        g.font = `${s.fontWeight} ${s.fontSize}px "Microsoft YaHei","Noto Sans CJK SC",sans-serif`;
         g.textBaseline = "alphabetic";
-        g.textAlign = "left";
+        const layout = getTextLayout(g, text, s);
+        const textLeft = layout.left;
+        const textTop = s.y - layout.ascent;
+        const textBottom = s.y + layout.descent;
         if (s.shadow) {
           g.shadowColor = "rgba(0,0,0,.35)";
           g.shadowBlur = 3;
           g.shadowOffsetX = 1;
           g.shadowOffsetY = 2;
         }
-        const metrics = g.measureText(text);
-        const textWidth = metrics.width;
-        const ascent = metrics.actualBoundingBoxAscent || s.fontSize * 0.8;
-        const descent = metrics.actualBoundingBoxDescent || s.fontSize * 0.2;
-        const x = s.x,
-          y = s.y;
+
         if (s.decoration === "pill") {
-          const padX = 20,
-            padY = 12;
-          const h = ascent + descent + padY * 2,
-            w = textWidth + padX * 2,
-            top = y - ascent - padY;
+          const padX = s.pillPadX;
+          const padY = s.pillPadY;
+          const boxX = textLeft - padX;
+          const boxY = textTop - padY;
+          const boxW = layout.width + padX * 2;
+          const boxH = layout.ascent + layout.descent + padY * 2;
           g.shadowColor = "transparent";
           g.shadowBlur = 0;
           g.shadowOffsetX = 0;
           g.shadowOffsetY = 0;
           g.fillStyle = s.decoColor;
-          roundRect(g, x, top, w, h, Math.min(18, h / 2));
+          roundRect(g, boxX, boxY, boxW, boxH, Math.min(18, boxH / 2));
           g.fill();
           g.fillStyle = s.textColor;
-          const centeredX = x + (w - textWidth) / 2;
-          const centeredBaseline = top + (h - (ascent + descent)) / 2 + ascent;
           g.textAlign = "left";
-          g.fillText(text, centeredX, centeredBaseline);
+          g.fillText(text, textLeft, s.y);
         } else {
           g.fillStyle = s.textColor;
-          g.fillText(text, x, y);
+          g.textAlign = "left";
+          g.fillText(text, textLeft, s.y);
           if (s.decoration === "underline") {
-            const lineY = y + Math.max(12, descent + s.decoGap);
+            const lineY = textBottom + s.decoGap;
             g.shadowColor = "transparent";
             g.shadowBlur = 0;
             g.shadowOffsetX = 0;
             g.shadowOffsetY = 0;
             g.fillStyle = s.decoColor;
-            g.fillRect(
-              x,
-              lineY,
-              s.decoWidth,
-              Math.max(5, Math.round(s.fontSize * 0.1)),
-            );
-          } else if (s.decoration === "outline") {
-            const pad = 18,
-              h = ascent + descent + 20;
-            g.shadowColor = "transparent";
-            g.shadowBlur = 0;
-            g.shadowOffsetX = 0;
-            g.shadowOffsetY = 0;
-            g.strokeStyle = s.decoColor;
-            g.lineWidth = Math.max(5, s.fontSize * 0.07);
-            g.beginPath();
-            g.ellipse(
-              x + textWidth / 2,
-              y - (ascent - descent) / 2,
-              textWidth / 2 + pad,
-              h / 2,
-              0,
-              0,
-              Math.PI * 2,
-            );
-            g.stroke();
+            g.fillRect(textLeft, lineY, s.decoWidth, Math.max(5, Math.round(s.fontSize * 0.1)));
           }
         }
         g.restore();
@@ -532,14 +543,19 @@
       }
       async function downloadCurrent() {
         if (!sources.length) return;
-        const item = sources[currentIndex],
-          out = document.createElement("canvas");
+        const item = sources[currentIndex];
+        const out = document.createElement("canvas");
         draw(item, out);
         const blob = await blobFromCanvas(out);
-        saveBlob(blob, safeName(item.model) + "_车型适配.png");
+        saveBlob(blob, outputFilename(item));
       }
       function safeName(s) {
         return String(s).replace(/[\\/:*?"<>|]/g, "_");
+      }
+      function outputFilename(item) {
+        const originalStem = item.name.replace(/\.[^.]+$/, "");
+        const suffix = getSettings().filenameSuffix;
+        return safeName(originalStem + (suffix ? "_" + suffix : "")) + ".png";
       }
       function saveBlob(blob, name) {
         const url = URL.createObjectURL(blob),
@@ -564,10 +580,11 @@
         for (const item of sources) {
           draw(item, out);
           const blob = await blobFromCanvas(out);
-          zip.file(safeName(item.model) + "_车型适配.png", blob);
+          zip.file(outputFilename(item), blob);
         }
         const zipBlob = await zip.generateAsync({ type: "blob" });
-        saveBlob(zipBlob, "车型适配图片.zip");
+        const suffix = getSettings().filenameSuffix;
+        saveBlob(zipBlob, `${suffix}.zip`);
         setStatus("已完成：共导出 " + sources.length + " 张图片。");
       }
 
@@ -583,31 +600,19 @@
       function textHitTest(point) {
         const item = sources[currentIndex];
         const s = getSettings();
-        if (
-          !item ||
-          !s.template.trim() ||
-          !item.image ||
-          !item.image.naturalWidth
-        )
-          return false;
+        if (!item || !s.template.trim() || !item.image || !item.image.naturalWidth) return false;
         const text = s.template.replace(/\{车型\}/g, item.model);
         const g = canvas.getContext("2d");
         g.save();
-        g.font = `${s.fontWeight} ${s.fontSize}px "Microsoft YaHei","Noto Sans CJK SC",sans-serif`;
-        const width = g.measureText(text).width;
-        const ascent = s.fontSize * 0.9,
-          descent = s.fontSize * 0.25;
+        const layout = getTextLayout(g, text, s);
         g.restore();
-        const left = s.x - 24,
-          right = s.x + width + 24;
-        const top = s.y - ascent - 24,
-          bottom = s.y + descent + 42;
-        return (
-          point.x >= left &&
-          point.x <= right &&
-          point.y >= top &&
-          point.y <= bottom
-        );
+        const padX = s.decoration === "pill" ? s.pillPadX : 18;
+        const padY = s.decoration === "pill" ? s.pillPadY : 24;
+        const left = layout.left - padX - 8;
+        const right = layout.left + layout.width + padX + 8;
+        const top = s.y - layout.ascent - padY - 8;
+        const bottom = s.y + layout.descent + padY + 8;
+        return point.x >= left && point.x <= right && point.y >= top && point.y <= bottom;
       }
       canvas.addEventListener("pointerdown", (event) => {
         const point = getCanvasPoint(event);
@@ -685,6 +690,10 @@
         "posY",
         "decoWidth",
         "decoGap",
+        "textAlign",
+        "pillPadX",
+        "pillPadY",
+        "filenameSuffix",
         "textColor",
         "decoColor",
         "shadow",
